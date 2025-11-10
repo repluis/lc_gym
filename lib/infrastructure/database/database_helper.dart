@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -121,6 +121,29 @@ class DatabaseHelper {
         )
       ''');
     }
+
+    // Verificar si la tabla theme_config existe
+    final themeConfigTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='theme_config'",
+    );
+    
+    if (themeConfigTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS theme_config (
+          id TEXT PRIMARY KEY NOT NULL,
+          primary_color INTEGER NOT NULL,
+          secondary_color INTEGER NOT NULL,
+          button_color INTEGER NOT NULL,
+          text_color INTEGER NOT NULL,
+          icon_color INTEGER NOT NULL,
+          background_color INTEGER NOT NULL,
+          surface_color INTEGER NOT NULL,
+          error_color INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+    }
   }
 
   Future<void> _initializeRestTime(Database db) async {
@@ -209,15 +232,15 @@ class DatabaseHelper {
     ''');
 
     // Crear registro inicial de descanso entre series
-    final now = DateTime.now().toIso8601String();
+    final restTimeNow = DateTime.now().toIso8601String();
     await db.insert('rest_time', {
       'id': 'rest_series_001',
       'name': 'descanso entre series',
       'hours': null,
       'minutes': 3,
       'seconds': null,
-      'created_at': now,
-      'updated_at': now,
+      'created_at': restTimeNow,
+      'updated_at': restTimeNow,
     });
 
     await db.execute('''
@@ -233,6 +256,47 @@ class DatabaseHelper {
         UNIQUE(user_id, exercise_id, day_of_week)
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE theme_config (
+        id TEXT PRIMARY KEY NOT NULL,
+        primary_color INTEGER NOT NULL,
+        secondary_color INTEGER NOT NULL,
+        button_color INTEGER NOT NULL,
+        text_color INTEGER NOT NULL,
+        icon_color INTEGER NOT NULL,
+        background_color INTEGER NOT NULL,
+        surface_color INTEGER NOT NULL,
+        error_color INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // Crear configuración de tema por defecto
+    final themeNow = DateTime.now().toIso8601String();
+    final defaultPrimary = 0xFF000000; // Negro
+    final defaultSecondary = 0xFF424242; // Gris oscuro
+    final defaultButton = 0xFF2196F3; // Azul
+    final defaultText = 0xFF000000; // Negro
+    final defaultIcon = 0xFF000000; // Negro
+    final defaultBackground = 0xFFFFFFFF; // Blanco
+    final defaultSurface = 0xFFF5F5F5; // Gris claro
+    final defaultError = 0xFFD32F2F; // Rojo
+
+    await db.insert('theme_config', {
+      'id': 'theme_default',
+      'primary_color': defaultPrimary,
+      'secondary_color': defaultSecondary,
+      'button_color': defaultButton,
+      'text_color': defaultText,
+      'icon_color': defaultIcon,
+      'background_color': defaultBackground,
+      'surface_color': defaultSurface,
+      'error_color': defaultError,
+      'created_at': themeNow,
+      'updated_at': themeNow,
+    });
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -323,6 +387,52 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       // Agregar columna goal a exercise
       await _addGoalColumnIfNeeded(db);
+    }
+    if (oldVersion < 7) {
+      // Crear tabla theme_config
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS theme_config (
+          id TEXT PRIMARY KEY NOT NULL,
+          primary_color INTEGER NOT NULL,
+          secondary_color INTEGER NOT NULL,
+          button_color INTEGER NOT NULL,
+          text_color INTEGER NOT NULL,
+          icon_color INTEGER NOT NULL,
+          background_color INTEGER NOT NULL,
+          surface_color INTEGER NOT NULL,
+          error_color INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+
+      // Crear configuración de tema por defecto si no existe
+      final existing = await db.query('theme_config');
+      if (existing.isEmpty) {
+        final now = DateTime.now().toIso8601String();
+        final defaultPrimary = 0xFF000000; // Negro
+        final defaultSecondary = 0xFF424242; // Gris oscuro
+        final defaultButton = 0xFF2196F3; // Azul
+        final defaultText = 0xFF000000; // Negro
+        final defaultIcon = 0xFF000000; // Negro
+        final defaultBackground = 0xFFFFFFFF; // Blanco
+        final defaultSurface = 0xFFF5F5F5; // Gris claro
+        final defaultError = 0xFFD32F2F; // Rojo
+
+        await db.insert('theme_config', {
+          'id': 'theme_default',
+          'primary_color': defaultPrimary,
+          'secondary_color': defaultSecondary,
+          'button_color': defaultButton,
+          'text_color': defaultText,
+          'icon_color': defaultIcon,
+          'background_color': defaultBackground,
+          'surface_color': defaultSurface,
+          'error_color': defaultError,
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
     }
   }
 

@@ -4,6 +4,7 @@ import 'infrastructure/repositories/user_repository_impl.dart';
 import 'infrastructure/repositories/exercise_repository_impl.dart';
 import 'infrastructure/repositories/user_exercise_repository_impl.dart';
 import 'infrastructure/repositories/rest_time_repository_impl.dart';
+import 'infrastructure/repositories/theme_config_repository_impl.dart';
 import 'application/usecases/create_user_usecase.dart';
 import 'application/usecases/check_users_exist_usecase.dart';
 import 'application/usecases/get_first_user_usecase.dart';
@@ -17,8 +18,12 @@ import 'application/usecases/get_today_scheduled_exercises_usecase.dart';
 import 'application/usecases/add_exercise_to_schedule_usecase.dart';
 import 'application/usecases/remove_exercise_from_schedule_usecase.dart';
 import 'application/usecases/check_exercise_in_schedule_usecase.dart';
+import 'application/usecases/get_theme_config_usecase.dart';
+import 'application/usecases/save_theme_config_usecase.dart';
 import 'infrastructure/repositories/exercise_schedule_repository_impl.dart';
 import 'presentation/exercises/screens/add_exercise_to_schedule_screen.dart';
+import 'presentation/theme/services/theme_service.dart';
+import 'presentation/theme/screens/theme_config_screen.dart';
 import 'domain/entities/user.dart';
 import 'presentation/auth/services/auth_service.dart';
 import 'presentation/auth/screens/register_screen.dart';
@@ -35,23 +40,60 @@ void main() async {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final ThemeConfigRepositoryImpl _themeRepository = ThemeConfigRepositoryImpl();
+  late final GetThemeConfigUseCase _getThemeConfigUseCase;
+  late final ThemeService _themeService;
+  ThemeData _themeData = ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: Colors.black87),
+    useMaterial3: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _getThemeConfigUseCase = GetThemeConfigUseCase(_themeRepository);
+    _themeService = ThemeService(_getThemeConfigUseCase);
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final theme = await _themeService.getThemeData();
+    if (mounted) {
+      setState(() {
+        _themeData = theme;
+      });
+    }
+  }
+
+  void _onThemeChanged() {
+    _loadTheme();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Gym Rep',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.black87),
-      ),
-      home: const AuthWrapper(),
+      theme: _themeData,
+      home: AuthWrapper(onThemeChanged: _onThemeChanged),
     );
   }
 }
 
 class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
+  final VoidCallback onThemeChanged;
+
+  const AuthWrapper({
+    super.key,
+    required this.onThemeChanged,
+  });
 
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
@@ -117,6 +159,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       key: const ValueKey('home_page'),
       title: 'Gym Rep App',
       userRepository: _userRepository,
+      onThemeChanged: widget.onThemeChanged,
     );
   }
 }
@@ -126,10 +169,12 @@ class MyHomePage extends StatefulWidget {
     super.key,
     required this.title,
     required this.userRepository,
+    required this.onThemeChanged,
   });
 
   final String title;
   final UserRepositoryImpl userRepository;
+  final VoidCallback onThemeChanged;
 
   @override
   State<MyHomePage> createState() => _MyHomePageState();
@@ -147,6 +192,7 @@ class _MyHomePageState extends State<MyHomePage> {
   final UserExerciseRepositoryImpl _userExerciseRepository = UserExerciseRepositoryImpl();
   final RestTimeRepositoryImpl _restTimeRepository = RestTimeRepositoryImpl();
   final ExerciseScheduleRepositoryImpl _exerciseScheduleRepository = ExerciseScheduleRepositoryImpl();
+  final ThemeConfigRepositoryImpl _themeRepository = ThemeConfigRepositoryImpl();
   
   // Inicializar use cases directamente usando los repositorios
   late final CreateExerciseUseCase _createExerciseUseCase = 
@@ -167,8 +213,12 @@ class _MyHomePageState extends State<MyHomePage> {
       AddExerciseToScheduleUseCase(_exerciseScheduleRepository);
   late final RemoveExerciseFromScheduleUseCase _removeExerciseFromScheduleUseCase = 
       RemoveExerciseFromScheduleUseCase(_exerciseScheduleRepository);
-  late final CheckExerciseInScheduleUseCase _checkExerciseInScheduleUseCase = 
+  late final CheckExerciseInScheduleUseCase _checkExerciseInScheduleUseCase =
       CheckExerciseInScheduleUseCase(_exerciseScheduleRepository);
+  late final GetThemeConfigUseCase _getThemeConfigUseCase =
+      GetThemeConfigUseCase(_themeRepository);
+  late final SaveThemeConfigUseCase _saveThemeConfigUseCase =
+      SaveThemeConfigUseCase(_themeRepository);
 
   @override
   void initState() {
@@ -308,6 +358,24 @@ class _MyHomePageState extends State<MyHomePage> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(widget.title),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.palette),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ThemeConfigScreen(
+                    getThemeConfigUseCase: _getThemeConfigUseCase,
+                    saveThemeConfigUseCase: _saveThemeConfigUseCase,
+                    onThemeChanged: widget.onThemeChanged,
+                  ),
+                ),
+              );
+            },
+            tooltip: 'Configurar Colores',
+          ),
+        ],
       ),
       body: _isLoadingUser
           ? const Center(child: CircularProgressIndicator())
