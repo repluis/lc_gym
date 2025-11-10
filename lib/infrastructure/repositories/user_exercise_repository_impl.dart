@@ -18,6 +18,7 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
         'time': userExercise.time,
         'weight': userExercise.weight,
         'repetitions': userExercise.repetitions,
+        'status': 1,
         'created_at': userExercise.createdAt.toIso8601String(),
         'updated_at': userExercise.updatedAt.toIso8601String(),
       },
@@ -30,8 +31,8 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
     final db = await _dbHelper.database;
     final maps = await db.query(
       'user_exercise',
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND status = ?',
+      whereArgs: [id, 1],
     );
 
     if (maps.isEmpty) return null;
@@ -42,7 +43,11 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
   @override
   Future<List<UserExercise>> getAll() async {
     final db = await _dbHelper.database;
-    final maps = await db.query('user_exercise');
+    final maps = await db.query(
+      'user_exercise',
+      where: 'status = ?',
+      whereArgs: [1],
+    );
     return maps.map((map) => _mapToUserExercise(map)).toList();
   }
 
@@ -51,8 +56,8 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
     final db = await _dbHelper.database;
     final maps = await db.query(
       'user_exercise',
-      where: 'user_id = ?',
-      whereArgs: [userId],
+      where: 'user_id = ? AND status = ?',
+      whereArgs: [userId, 1],
     );
     return maps.map((map) => _mapToUserExercise(map)).toList();
   }
@@ -62,8 +67,25 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
     final db = await _dbHelper.database;
     final maps = await db.query(
       'user_exercise',
-      where: 'exercise_id = ?',
-      whereArgs: [exerciseId],
+      where: 'exercise_id = ? AND status = ?',
+      whereArgs: [exerciseId, 1],
+    );
+    return maps.map((map) => _mapToUserExercise(map)).toList();
+  }
+
+  @override
+  Future<List<UserExercise>> getTodayByUserAndExercise(String userId, String exerciseId) async {
+    final db = await _dbHelper.database;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayStart = today.toIso8601String();
+    final todayEnd = today.add(const Duration(days: 1)).toIso8601String();
+    
+    final maps = await db.query(
+      'user_exercise',
+      where: 'user_id = ? AND exercise_id = ? AND date >= ? AND date < ? AND status = ?',
+      whereArgs: [userId, exerciseId, todayStart, todayEnd, 1],
+      orderBy: 'created_at ASC',
     );
     return maps.map((map) => _mapToUserExercise(map)).toList();
   }

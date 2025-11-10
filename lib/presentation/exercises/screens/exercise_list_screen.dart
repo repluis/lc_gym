@@ -6,6 +6,8 @@ import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../../application/usecases/count_today_series_usecase.dart';
 import '../../../application/usecases/update_exercise_usecase.dart';
 import '../../../application/usecases/delete_exercise_usecase.dart';
+import '../../../application/usecases/get_today_series_usecase.dart';
+import '../../../domain/entities/user_exercise.dart';
 import 'rest_timer_screen.dart';
 import 'edit_exercise_screen.dart';
 
@@ -180,6 +182,7 @@ class ExerciseWorkoutScreen extends StatefulWidget {
   final CreateUserExerciseUseCase createUserExerciseUseCase;
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
   final CountTodaySeriesUseCase countTodaySeriesUseCase;
+  final GetTodaySeriesUseCase getTodaySeriesUseCase;
 
   const ExerciseWorkoutScreen({
     super.key,
@@ -188,6 +191,7 @@ class ExerciseWorkoutScreen extends StatefulWidget {
     required this.createUserExerciseUseCase,
     required this.getRestTimeByNameUseCase,
     required this.countTodaySeriesUseCase,
+    required this.getTodaySeriesUseCase,
   });
 
   @override
@@ -201,6 +205,8 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
   int? _repetitions;
   int _currentSeries = 0;
   bool _isLoadingSeries = true;
+  List<UserExercise> _todaySeries = [];
+  bool _isLoadingTodaySeries = false;
   final _weightController = TextEditingController();
   final _repetitionsController = TextEditingController();
 
@@ -210,6 +216,7 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
     _weight = widget.exercise.initialWeight ?? 0.0;
     _weightController.text = _weight > 0 ? _weight.toString() : '';
     _loadSeriesCount();
+    _loadTodaySeries();
   }
 
   Future<void> _loadSeriesCount() async {
@@ -222,6 +229,30 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
         _currentSeries = count;
         _isLoadingSeries = false;
       });
+    }
+  }
+
+  Future<void> _loadTodaySeries() async {
+    setState(() {
+      _isLoadingTodaySeries = true;
+    });
+    try {
+      final series = await widget.getTodaySeriesUseCase.execute(
+        widget.currentUser.id,
+        widget.exercise.id,
+      );
+      if (mounted) {
+        setState(() {
+          _todaySeries = series;
+          _isLoadingTodaySeries = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingTodaySeries = false;
+        });
+      }
     }
   }
 
@@ -352,6 +383,7 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
     });
     // Recargar el contador de series después de guardar
     _loadSeriesCount();
+    _loadTodaySeries();
   }
 
   Future<void> _saveWorkout() async {
@@ -389,6 +421,8 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
             duration: Duration(seconds: 1),
           ),
         );
+        // Recargar las series del día
+        _loadTodaySeries();
         // No cerrar la pantalla, solo guardar y mostrar el cronómetro
       }
     } catch (e) {
@@ -410,111 +444,199 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
         title: Text(widget.exercise.name),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Número de serie del día
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: _isLoadingSeries
-                  ? const Center(child: CircularProgressIndicator())
-                  : Text(
-                      'Serie #${_currentSeries + 1}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+      body: Column(
+        children: [
+          // Parte superior fija
+          Expanded(
+            flex: 2,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                children: [
+                  // Número de serie del día
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: _isLoadingSeries
+                        ? const Center(child: CircularProgressIndicator())
+                        : Text(
+                            'Serie #${_currentSeries + 1}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Cronómetro',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            _formatTime(_seconds),
+                            style: const TextStyle(
+                              fontSize: 48,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Cronómetro',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 32),
+                  TextFormField(
+                    controller: _weightController,
+                    decoration: const InputDecoration(
+                      labelText: 'Peso (kg)',
+                      prefixIcon: Icon(Icons.scale),
+                      border: OutlineInputBorder(),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      _formatTime(_seconds),
-                      style: const TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.bold,
+                    keyboardType: TextInputType.numberWithOptions(decimal: true),
+                    enabled: !_isRunning,
+                    onChanged: (value) {
+                      _weight = double.tryParse(value) ?? 0.0;
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  if (_repetitions != null)
+                    Card(
+                      color: Colors.green.shade50,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Text(
+                          'Repeticiones: $_repetitions',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  const SizedBox(height: 32),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (!_isRunning)
+                        ElevatedButton.icon(
+                          onPressed: _startTimer,
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Iniciar'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 32,
+                              vertical: 16,
+                            ),
+                          ),
+                        )
+                      else
+                        ElevatedButton.icon(
+                          onPressed: _stopTimer,
+                          icon: const Icon(Icons.stop),
+                          label: const Text('Detener'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 32,
+                              vertical: 16,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 32),
-            TextFormField(
-              controller: _weightController,
-              decoration: const InputDecoration(
-                labelText: 'Peso (kg)',
-                prefixIcon: Icon(Icons.scale),
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.numberWithOptions(decimal: true),
-              enabled: !_isRunning,
-              onChanged: (value) {
-                _weight = double.tryParse(value) ?? 0.0;
-              },
-            ),
-            const SizedBox(height: 24),
-            if (_repetitions != null)
-              Card(
-                color: Colors.green.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
+          ),
+          // Lista de series realizadas
+          const Divider(height: 1),
+          Container(
+            height: 200,
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8.0),
                   child: Text(
-                    'Repeticiones: $_repetitions',
-                    style: const TextStyle(
+                    'Series Realizadas Hoy',
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (!_isRunning)
-                  ElevatedButton.icon(
-                    onPressed: _startTimer,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Iniciar'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                        vertical: 16,
-                      ),
-                    ),
-                  )
-                else
-                  ElevatedButton.icon(
-                    onPressed: _stopTimer,
-                    icon: const Icon(Icons.stop),
-                    label: const Text('Detener'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                        vertical: 16,
-                      ),
-                    ),
-                  ),
+                Expanded(
+                  child: _isLoadingTodaySeries
+                      ? const Center(child: CircularProgressIndicator())
+                      : _todaySeries.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No hay series realizadas hoy',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: _todaySeries.length,
+                              itemBuilder: (context, index) {
+                                final serie = _todaySeries[index];
+                                return Card(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 0,
+                                    vertical: 4,
+                                  ),
+                                  child: ListTile(
+                                    dense: true,
+                                    leading: CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: Theme.of(context).colorScheme.primary,
+                                      child: Text(
+                                        '${index + 1}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Text(
+                                      'Serie ${index + 1}',
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                    subtitle: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Tiempo: ${serie.time}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        Text(
+                                          'Repeticiones: ${serie.repetitions}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        Text(
+                                          'Peso: ${serie.weight}kg',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

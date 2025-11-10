@@ -6,6 +6,7 @@ abstract class UserExerciseRepository {
   Future<List<UserExercise>> getAll();
   Future<List<UserExercise>> getByUserId(String userId);
   Future<List<UserExercise>> getByExerciseId(String exerciseId);
+  Future<List<UserExercise>> getTodayByUserAndExercise(String userId, String exerciseId);
   Future<bool> update(UserExercise userExercise);
   Future<bool> delete(String id);
 }

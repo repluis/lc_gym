@@ -16,6 +16,7 @@ import 'application/usecases/delete_exercise_usecase.dart';
 import 'application/usecases/create_user_exercise_usecase.dart';
 import 'application/usecases/get_rest_time_by_name_usecase.dart';
 import 'application/usecases/count_today_series_usecase.dart';
+import 'application/usecases/get_today_series_usecase.dart';
 import 'application/usecases/get_today_scheduled_exercises_usecase.dart';
 import 'application/usecases/add_exercise_to_schedule_usecase.dart';
 import 'application/usecases/remove_exercise_from_schedule_usecase.dart';
@@ -212,6 +213,8 @@ class _MyHomePageState extends State<MyHomePage> {
       GetRestTimeByNameUseCase(_restTimeRepository);
   late final CountTodaySeriesUseCase _countTodaySeriesUseCase = 
       CountTodaySeriesUseCase(_userExerciseRepository);
+  late final GetTodaySeriesUseCase _getTodaySeriesUseCase = 
+      GetTodaySeriesUseCase(_userExerciseRepository);
   late final GetTodayScheduledExercisesUseCase _getTodayScheduledExercisesUseCase = 
       GetTodayScheduledExercisesUseCase(_exerciseScheduleRepository, _exerciseRepository);
   late final AddExerciseToScheduleUseCase _addExerciseToScheduleUseCase = 
@@ -313,6 +316,7 @@ class _MyHomePageState extends State<MyHomePage> {
           createUserExerciseUseCase: _createUserExerciseUseCase,
           getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
           countTodaySeriesUseCase: _countTodaySeriesUseCase,
+          getTodaySeriesUseCase: _getTodaySeriesUseCase,
         ),
       ),
     );
