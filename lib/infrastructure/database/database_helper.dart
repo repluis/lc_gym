@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -49,6 +49,7 @@ class DatabaseHelper {
           initial_weight REAL,
           max_weight REAL,
           goal REAL,
+          status INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -74,6 +75,7 @@ class DatabaseHelper {
           time TEXT NOT NULL,
           weight REAL NOT NULL,
           repetitions INTEGER NOT NULL,
+          status INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           FOREIGN KEY (user_id) REFERENCES usuario(id),
@@ -95,6 +97,7 @@ class DatabaseHelper {
           hours INTEGER,
           minutes INTEGER,
           seconds INTEGER,
+          status INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -113,6 +116,7 @@ class DatabaseHelper {
           user_id TEXT NOT NULL,
           exercise_id TEXT NOT NULL,
           day_of_week INTEGER NOT NULL,
+          status INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           FOREIGN KEY (user_id) REFERENCES usuario(id),
@@ -139,6 +143,7 @@ class DatabaseHelper {
           background_color INTEGER NOT NULL,
           surface_color INTEGER NOT NULL,
           error_color INTEGER NOT NULL,
+          status INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -163,6 +168,7 @@ class DatabaseHelper {
           'hours': null,
           'minutes': 3,
           'seconds': null,
+          'status': 1,
           'created_at': now,
           'updated_at': now,
         });
@@ -198,6 +204,7 @@ class DatabaseHelper {
         initial_weight REAL,
         max_weight REAL,
         goal REAL,
+        status INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -212,6 +219,7 @@ class DatabaseHelper {
         time TEXT NOT NULL,
         weight REAL NOT NULL,
         repetitions INTEGER NOT NULL,
+        status INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (user_id) REFERENCES usuario(id),
@@ -226,6 +234,7 @@ class DatabaseHelper {
         hours INTEGER,
         minutes INTEGER,
         seconds INTEGER,
+        status INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -239,6 +248,7 @@ class DatabaseHelper {
       'hours': null,
       'minutes': 3,
       'seconds': null,
+      'status': 1,
       'created_at': restTimeNow,
       'updated_at': restTimeNow,
     });
@@ -249,6 +259,7 @@ class DatabaseHelper {
         user_id TEXT NOT NULL,
         exercise_id TEXT NOT NULL,
         day_of_week INTEGER NOT NULL,
+        status INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (user_id) REFERENCES usuario(id),
@@ -268,6 +279,7 @@ class DatabaseHelper {
         background_color INTEGER NOT NULL,
         surface_color INTEGER NOT NULL,
         error_color INTEGER NOT NULL,
+        status INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -284,19 +296,20 @@ class DatabaseHelper {
     final defaultSurface = 0xFFF5F5F5; // Gris claro
     final defaultError = 0xFFD32F2F; // Rojo
 
-    await db.insert('theme_config', {
-      'id': 'theme_default',
-      'primary_color': defaultPrimary,
-      'secondary_color': defaultSecondary,
-      'button_color': defaultButton,
-      'text_color': defaultText,
-      'icon_color': defaultIcon,
-      'background_color': defaultBackground,
-      'surface_color': defaultSurface,
-      'error_color': defaultError,
-      'created_at': themeNow,
-      'updated_at': themeNow,
-    });
+        await db.insert('theme_config', {
+          'id': 'theme_default',
+          'primary_color': defaultPrimary,
+          'secondary_color': defaultSecondary,
+          'button_color': defaultButton,
+          'text_color': defaultText,
+          'icon_color': defaultIcon,
+          'background_color': defaultBackground,
+          'surface_color': defaultSurface,
+          'error_color': defaultError,
+          'status': 1,
+          'created_at': themeNow,
+          'updated_at': themeNow,
+        });
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -429,10 +442,32 @@ class DatabaseHelper {
           'background_color': defaultBackground,
           'surface_color': defaultSurface,
           'error_color': defaultError,
+          'status': 1,
           'created_at': now,
           'updated_at': now,
         });
       }
+    }
+    if (oldVersion < 8) {
+      // Agregar columna status a todas las tablas
+      await _addStatusColumnIfNeeded(db, 'exercise');
+      await _addStatusColumnIfNeeded(db, 'user_exercise');
+      await _addStatusColumnIfNeeded(db, 'rest_time');
+      await _addStatusColumnIfNeeded(db, 'exercise_schedule');
+      await _addStatusColumnIfNeeded(db, 'theme_config');
+    }
+  }
+
+  Future<void> _addStatusColumnIfNeeded(Database db, String tableName) async {
+    try {
+      final tableInfo = await db.rawQuery("PRAGMA table_info($tableName)");
+      final columns = tableInfo.map((row) => row['name'] as String).toList();
+      
+      if (!columns.contains('status')) {
+        await db.execute('ALTER TABLE $tableName ADD COLUMN status INTEGER NOT NULL DEFAULT 1');
+      }
+    } catch (e) {
+      print('Error al agregar columna status a $tableName: $e');
     }
   }
 

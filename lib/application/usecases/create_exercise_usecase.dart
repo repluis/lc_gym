@@ -25,6 +25,7 @@ class CreateExerciseUseCase {
       initialWeight: initialWeight,
       maxWeight: maxWeight,
       goal: goal,
+      status: 1,
       createdAt: now,
       updatedAt: now,
     );

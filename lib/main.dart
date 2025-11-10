@@ -12,6 +12,7 @@ import 'application/usecases/update_user_usecase.dart';
 import 'application/usecases/create_exercise_usecase.dart';
 import 'application/usecases/get_all_exercises_usecase.dart';
 import 'application/usecases/update_exercise_usecase.dart';
+import 'application/usecases/delete_exercise_usecase.dart';
 import 'application/usecases/create_user_exercise_usecase.dart';
 import 'application/usecases/get_rest_time_by_name_usecase.dart';
 import 'application/usecases/count_today_series_usecase.dart';
@@ -203,6 +204,8 @@ class _MyHomePageState extends State<MyHomePage> {
       GetAllExercisesUseCase(_exerciseRepository);
   late final UpdateExerciseUseCase _updateExerciseUseCase = 
       UpdateExerciseUseCase(_exerciseRepository);
+  late final DeleteExerciseUseCase _deleteExerciseUseCase = 
+      DeleteExerciseUseCase(_exerciseRepository);
   late final CreateUserExerciseUseCase _createUserExerciseUseCase = 
       CreateUserExerciseUseCase(_userExerciseRepository, _exerciseRepository);
   late final GetRestTimeByNameUseCase _getRestTimeByNameUseCase = 
@@ -351,6 +354,7 @@ class _MyHomePageState extends State<MyHomePage> {
             getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
             countTodaySeriesUseCase: _countTodaySeriesUseCase,
             updateExerciseUseCase: _updateExerciseUseCase,
+            deleteExerciseUseCase: _deleteExerciseUseCase,
           ),
         ),
       );

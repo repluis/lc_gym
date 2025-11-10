@@ -18,6 +18,7 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
         'initial_weight': exercise.initialWeight,
         'max_weight': exercise.maxWeight,
         'goal': exercise.goal,
+        'status': exercise.status,
         'created_at': exercise.createdAt.toIso8601String(),
         'updated_at': exercise.updatedAt.toIso8601String(),
       },
@@ -30,8 +31,8 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
     final db = await _dbHelper.database;
     final maps = await db.query(
       'exercise',
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND status = ?',
+      whereArgs: [id, 1],
     );
 
     if (maps.isEmpty) return null;
@@ -42,7 +43,11 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
   @override
   Future<List<Exercise>> getAll() async {
     final db = await _dbHelper.database;
-    final maps = await db.query('exercise');
+    final maps = await db.query(
+      'exercise',
+      where: 'status = ?',
+      whereArgs: [1],
+    );
     return maps.map((map) => _mapToExercise(map)).toList();
   }
 
@@ -58,6 +63,7 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
         'initial_weight': exercise.initialWeight,
         'max_weight': exercise.maxWeight,
         'goal': exercise.goal,
+        'status': exercise.status,
         'updated_at': exercise.updatedAt.toIso8601String(),
       },
       where: 'id = ?',
@@ -92,9 +98,25 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
       goal: map['goal'] != null 
           ? (map['goal'] as num).toDouble() 
           : null,
+      status: map['status'] != null ? (map['status'] as num).toInt() : 1,
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),
     );
+  }
+
+  /// Soft delete: cambia el status a 0
+  Future<bool> softDelete(String id) async {
+    final db = await _dbHelper.database;
+    final count = await db.update(
+      'exercise',
+      {
+        'status': 0,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
   }
 }
 

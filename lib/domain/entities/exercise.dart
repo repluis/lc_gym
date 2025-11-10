@@ -6,6 +6,7 @@ class Exercise {
   final double? initialWeight;
   final double? maxWeight;
   final double? goal; // Meta de peso
+  final int status; // 1 = activo, 0 = eliminado
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -17,6 +18,7 @@ class Exercise {
     this.initialWeight,
     this.maxWeight,
     this.goal,
+    this.status = 1,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -29,6 +31,7 @@ class Exercise {
     double? initialWeight,
     double? maxWeight,
     double? goal,
+    int? status,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -40,6 +43,7 @@ class Exercise {
       initialWeight: initialWeight ?? this.initialWeight,
       maxWeight: maxWeight ?? this.maxWeight,
       goal: goal ?? this.goal,
+      status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

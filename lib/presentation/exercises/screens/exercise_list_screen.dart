@@ -5,6 +5,7 @@ import '../../../application/usecases/create_user_exercise_usecase.dart';
 import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../../application/usecases/count_today_series_usecase.dart';
 import '../../../application/usecases/update_exercise_usecase.dart';
+import '../../../application/usecases/delete_exercise_usecase.dart';
 import 'rest_timer_screen.dart';
 import 'edit_exercise_screen.dart';
 
@@ -16,6 +17,7 @@ class ExerciseListScreen extends StatefulWidget {
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
   final CountTodaySeriesUseCase countTodaySeriesUseCase;
   final UpdateExerciseUseCase updateExerciseUseCase;
+  final DeleteExerciseUseCase deleteExerciseUseCase;
 
   const ExerciseListScreen({
     super.key,
@@ -26,6 +28,7 @@ class ExerciseListScreen extends StatefulWidget {
     required this.getRestTimeByNameUseCase,
     required this.countTodaySeriesUseCase,
     required this.updateExerciseUseCase,
+    required this.deleteExerciseUseCase,
   });
 
   @override
@@ -33,6 +36,62 @@ class ExerciseListScreen extends StatefulWidget {
 }
 
 class _ExerciseListScreenState extends State<ExerciseListScreen> {
+  Future<void> _showDeleteConfirmation(BuildContext context, Exercise exercise) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirmar eliminación'),
+        content: Text('¿Estás seguro que quieres eliminar el ejercicio "${exercise.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      try {
+        final success = await widget.deleteExerciseUseCase.execute(exercise.id);
+        if (mounted) {
+          if (success) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Ejercicio eliminado exitosamente'),
+                backgroundColor: Colors.green,
+              ),
+            );
+            widget.onRefresh();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Error al eliminar el ejercicio'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error al eliminar: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.exercises.isEmpty) {
@@ -83,7 +142,17 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                   ),
                 ],
               ),
-              trailing: const Icon(Icons.edit),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.delete, color: Colors.red),
+                    onPressed: () => _showDeleteConfirmation(context, exercise),
+                    tooltip: 'Eliminar ejercicio',
+                  ),
+                  const Icon(Icons.edit),
+                ],
+              ),
               onTap: () {
                 Navigator.push(
                   context,
