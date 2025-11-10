@@ -8,6 +8,8 @@ import '../../../application/usecases/update_exercise_usecase.dart';
 import '../../../application/usecases/delete_exercise_usecase.dart';
 import '../../../application/usecases/get_today_series_usecase.dart';
 import '../../../application/usecases/get_all_exercises_usecase.dart';
+import '../../../application/usecases/get_deleted_exercises_usecase.dart';
+import '../../../application/usecases/restore_exercise_usecase.dart';
 import '../../../domain/entities/user_exercise.dart';
 import 'rest_timer_screen.dart';
 import 'edit_exercise_screen.dart';
@@ -22,6 +24,8 @@ class ExerciseListScreen extends StatefulWidget {
   final UpdateExerciseUseCase updateExerciseUseCase;
   final DeleteExerciseUseCase deleteExerciseUseCase;
   final GetAllExercisesUseCase getAllExercisesUseCase;
+  final GetDeletedExercisesUseCase getDeletedExercisesUseCase;
+  final RestoreExerciseUseCase restoreExerciseUseCase;
 
   const ExerciseListScreen({
     super.key,
@@ -34,6 +38,8 @@ class ExerciseListScreen extends StatefulWidget {
     required this.updateExerciseUseCase,
     required this.deleteExerciseUseCase,
     required this.getAllExercisesUseCase,
+    required this.getDeletedExercisesUseCase,
+    required this.restoreExerciseUseCase,
   });
 
   @override
@@ -69,6 +75,111 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
         });
       }
     }
+  }
+
+  Future<void> _showDeletedExercises() async {
+    // Cargar ejercicios eliminados
+    final deletedExercises = await widget.getDeletedExercisesUseCase.execute();
+
+    if (!mounted) return;
+
+    // Mostrar diálogo con la lista de ejercicios eliminados
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.delete_outline, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Ejercicios Eliminados'),
+          ],
+        ),
+        content: deletedExercises.isEmpty
+            ? const SizedBox(
+                width: double.maxFinite,
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text(
+                    'No hay ejercicios eliminados',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: deletedExercises.length,
+                  itemBuilder: (context, index) {
+                    final exercise = deletedExercises[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      color: Colors.grey[100],
+                      child: ListTile(
+                        leading: const Icon(Icons.fitness_center, color: Colors.grey),
+                        title: Text(
+                          exercise.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Eliminado: ${_formatDate(exercise.updatedAt)}',
+                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        ),
+                        trailing: ElevatedButton.icon(
+                          onPressed: () async {
+                            final success = await widget.restoreExerciseUseCase.execute(exercise.id);
+                            if (mounted) {
+                              if (success) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Ejercicio "${exercise.name}" restaurado'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                                // Recargar la lista de ejercicios activos
+                                await _loadExercises();
+                                // Cerrar el diálogo y recargar
+                                Navigator.of(context).pop();
+                                // Mostrar el diálogo nuevamente con la lista actualizada
+                                _showDeletedExercises();
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Error al restaurar el ejercicio'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.restore, size: 18),
+                          label: const Text('Restaurar'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year}';
   }
 
   Future<void> _showDeleteConfirmation(BuildContext context, Exercise exercise) async {
@@ -157,6 +268,13 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
       appBar: AppBar(
         title: const Text('Selecciona un Ejercicio'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _showDeletedExercises,
+            tooltip: 'Ver ejercicios eliminados',
+          ),
+        ],
       ),
       body: ListView.builder(
         itemCount: _exercises.length,

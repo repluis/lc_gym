@@ -118,5 +118,32 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
     );
     return count > 0;
   }
+
+  /// Obtener ejercicios eliminados (status = 0)
+  Future<List<Exercise>> getDeleted() async {
+    final db = await _dbHelper.database;
+    final maps = await db.query(
+      'exercise',
+      where: 'status = ?',
+      whereArgs: [0],
+      orderBy: 'updated_at DESC',
+    );
+    return maps.map((map) => _mapToExercise(map)).toList();
+  }
+
+  /// Restaurar ejercicio: cambia el status de 0 a 1
+  Future<bool> restore(String id) async {
+    final db = await _dbHelper.database;
+    final count = await db.update(
+      'exercise',
+      {
+        'status': 1,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
+  }
 }
 
