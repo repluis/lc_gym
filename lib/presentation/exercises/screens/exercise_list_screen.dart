@@ -1,0 +1,410 @@
+import 'package:flutter/material.dart';
+import '../../../domain/entities/exercise.dart';
+import '../../../domain/entities/user.dart';
+import '../../../application/usecases/create_user_exercise_usecase.dart';
+import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
+import 'rest_timer_screen.dart';
+
+class ExerciseListScreen extends StatefulWidget {
+  final List<Exercise> exercises;
+  final User currentUser;
+  final VoidCallback onRefresh;
+  final CreateUserExerciseUseCase createUserExerciseUseCase;
+  final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
+
+  const ExerciseListScreen({
+    super.key,
+    required this.exercises,
+    required this.currentUser,
+    required this.onRefresh,
+    required this.createUserExerciseUseCase,
+    required this.getRestTimeByNameUseCase,
+  });
+
+  @override
+  State<ExerciseListScreen> createState() => _ExerciseListScreenState();
+}
+
+class _ExerciseListScreenState extends State<ExerciseListScreen> {
+  @override
+  Widget build(BuildContext context) {
+    if (widget.exercises.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Ejercicios'),
+          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        ),
+        body: const Center(
+          child: Text('No hay ejercicios disponibles.\nCrea uno nuevo!'),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Selecciona un Ejercicio'),
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+      ),
+      body: ListView.builder(
+        itemCount: widget.exercises.length,
+        itemBuilder: (context, index) {
+          final exercise = widget.exercises[index];
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: ListTile(
+              leading: const Icon(Icons.fitness_center, size: 32),
+              title: Text(
+                exercise.name,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    exercise.minRepetitions != null && exercise.maxRepetitions != null
+                        ? 'Reps: ${exercise.minRepetitions}-${exercise.maxRepetitions}'
+                        : 'Reps: No definido',
+                  ),
+                  Text(
+                    exercise.initialWeight != null && exercise.maxWeight != null
+                        ? 'Peso: ${exercise.initialWeight}kg - ${exercise.maxWeight}kg'
+                        : exercise.initialWeight != null
+                            ? 'Peso inicial: ${exercise.initialWeight}kg'
+                            : exercise.maxWeight != null
+                                ? 'Peso máximo: ${exercise.maxWeight}kg'
+                                : 'Peso: No definido',
+                  ),
+                ],
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ExerciseWorkoutScreen(
+                      exercise: exercise,
+                      currentUser: widget.currentUser,
+                      createUserExerciseUseCase: widget.createUserExerciseUseCase,
+                      getRestTimeByNameUseCase: widget.getRestTimeByNameUseCase,
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// Pantalla de entrenamiento con cronómetro
+class ExerciseWorkoutScreen extends StatefulWidget {
+  final Exercise exercise;
+  final User currentUser;
+  final CreateUserExerciseUseCase createUserExerciseUseCase;
+  final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
+
+  const ExerciseWorkoutScreen({
+    super.key,
+    required this.exercise,
+    required this.currentUser,
+    required this.createUserExerciseUseCase,
+    required this.getRestTimeByNameUseCase,
+  });
+
+  @override
+  State<ExerciseWorkoutScreen> createState() => _ExerciseWorkoutScreenState();
+}
+
+class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
+  int _seconds = 0;
+  bool _isRunning = false;
+  double _weight = 0.0;
+  int? _repetitions;
+  final _weightController = TextEditingController();
+  final _repetitionsController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _weight = widget.exercise.initialWeight ?? 0.0;
+    _weightController.text = _weight > 0 ? _weight.toString() : '';
+  }
+
+  @override
+  void dispose() {
+    _weightController.dispose();
+    _repetitionsController.dispose();
+    super.dispose();
+  }
+
+  void _startTimer() {
+    setState(() {
+      _isRunning = true;
+      _seconds = 0;
+    });
+    _runTimer();
+  }
+
+  void _runTimer() {
+    Future.delayed(const Duration(seconds: 1), () {
+      if (mounted && _isRunning) {
+        setState(() {
+          _seconds++;
+        });
+        _runTimer();
+      }
+    });
+  }
+
+  void _stopTimer() {
+    setState(() {
+      _isRunning = false;
+    });
+    _showRepetitionsDialog();
+  }
+
+  String _formatTime(int seconds) {
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    final secs = seconds % 60;
+    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  void _showRepetitionsDialog() async {
+    final result = await showDialog<int>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Ingresa las Repeticiones'),
+        content: TextField(
+          controller: _repetitionsController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Número de repeticiones',
+            hintText: 'Ej: 10',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop(null);
+            },
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final reps = int.tryParse(_repetitionsController.text);
+              if (reps != null && reps > 0) {
+                Navigator.of(context).pop(reps);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Ingresa un número válido de repeticiones'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != null && result > 0) {
+      setState(() {
+        _repetitions = result;
+      });
+      await _saveWorkout();
+      // Mostrar cronómetro de descanso automáticamente
+      await _showRestTimer();
+    }
+  }
+
+  Future<void> _showRestTimer() async {
+    final restTime = await widget.getRestTimeByNameUseCase.execute('descanso entre series');
+    
+    if (restTime != null && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => RestTimerScreen(
+            restTime: restTime,
+            onTimerComplete: () {
+              Navigator.of(context).pop();
+              _resetForNextSet();
+            },
+            onContinueExercise: () {
+              Navigator.of(context).pop();
+              _resetForNextSet();
+            },
+          ),
+        ),
+      );
+    } else {
+      // Si no hay tiempo de descanso configurado, solo resetear
+      _resetForNextSet();
+    }
+  }
+
+  void _resetForNextSet() {
+    setState(() {
+      _seconds = 0;
+      _isRunning = false;
+      _repetitions = null;
+      _weightController.text = _weight > 0 ? _weight.toString() : '';
+      _repetitionsController.clear();
+    });
+  }
+
+  Future<void> _saveWorkout() async {
+    if (_repetitions == null || _weight <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Completa todos los datos antes de guardar'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    try {
+      final now = DateTime.now();
+      final timeString = _formatTime(_seconds);
+      final date = DateTime(now.year, now.month, now.day);
+
+      await widget.createUserExerciseUseCase.execute(
+        userId: widget.currentUser.id,
+        exerciseId: widget.exercise.id,
+        date: date,
+        time: timeString,
+        weight: _weight,
+        repetitions: _repetitions!,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Serie guardada exitosamente'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 1),
+          ),
+        );
+        // No cerrar la pantalla, solo guardar y mostrar el cronómetro
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al guardar: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.exercise.name),
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  children: [
+                    const Text(
+                      'Cronómetro',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _formatTime(_seconds),
+                      style: const TextStyle(
+                        fontSize: 48,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 32),
+            TextFormField(
+              controller: _weightController,
+              decoration: const InputDecoration(
+                labelText: 'Peso (kg)',
+                prefixIcon: Icon(Icons.scale),
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.numberWithOptions(decimal: true),
+              enabled: !_isRunning,
+              onChanged: (value) {
+                _weight = double.tryParse(value) ?? 0.0;
+              },
+            ),
+            const SizedBox(height: 24),
+            if (_repetitions != null)
+              Card(
+                color: Colors.green.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Text(
+                    'Repeticiones: $_repetitions',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 32),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (!_isRunning)
+                  ElevatedButton.icon(
+                    onPressed: _startTimer,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Iniciar'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 16,
+                      ),
+                    ),
+                  )
+                else
+                  ElevatedButton.icon(
+                    onPressed: _stopTimer,
+                    icon: const Icon(Icons.stop),
+                    label: const Text('Detener'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 16,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

@@ -1,0 +1,322 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
+
+class DatabaseHelper {
+  static final DatabaseHelper instance = DatabaseHelper._init();
+  static Database? _database;
+
+  DatabaseHelper._init();
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDB('gym_rep_db.db');
+    return _database!;
+  }
+
+  Future<Database> _initDB(String filePath) async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, filePath);
+
+    final db = await openDatabase(
+      path,
+      version: 4,
+      onCreate: _createDB,
+      onUpgrade: _onUpgrade,
+    );
+    
+    // Verificar y crear tablas si no existen (para casos donde onUpgrade no se ejecutó)
+    await _ensureTablesExist(db);
+    
+    // Crear registro inicial de descanso si no existe
+    await _initializeRestTime(db);
+    
+    return db;
+  }
+
+  Future<void> _ensureTablesExist(Database db) async {
+    // Verificar si la tabla exercise existe
+    final exerciseTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='exercise'",
+    );
+    
+    if (exerciseTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS exercise (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          min_repetitions INTEGER,
+          max_repetitions INTEGER,
+          initial_weight REAL,
+          max_weight REAL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+    } else {
+      // Si la tabla existe, verificar y alterar columnas si es necesario
+      await _migrateExerciseTable(db);
+    }
+
+    // Verificar si la tabla user_exercise existe
+    final userExerciseTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='user_exercise'",
+    );
+    
+    if (userExerciseTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS user_exercise (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL,
+          exercise_id TEXT NOT NULL,
+          date TEXT NOT NULL,
+          time TEXT NOT NULL,
+          weight REAL NOT NULL,
+          repetitions INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES usuario(id),
+          FOREIGN KEY (exercise_id) REFERENCES exercise(id)
+        )
+      ''');
+    }
+
+    // Verificar si la tabla rest_time existe
+    final restTimeTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='rest_time'",
+    );
+    
+    if (restTimeTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS rest_time (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL UNIQUE,
+          hours INTEGER,
+          minutes INTEGER,
+          seconds INTEGER,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+    }
+  }
+
+  Future<void> _initializeRestTime(Database db) async {
+    try {
+      // Verificar si ya existe el registro de descanso entre series
+      final existing = await db.query(
+        'rest_time',
+        where: 'name = ?',
+        whereArgs: ['descanso entre series'],
+      );
+
+      if (existing.isEmpty) {
+        final now = DateTime.now().toIso8601String();
+        await db.insert('rest_time', {
+          'id': 'rest_series_001',
+          'name': 'descanso entre series',
+          'hours': null,
+          'minutes': 3,
+          'seconds': null,
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    } catch (e) {
+      // Si hay error, la tabla probablemente no existe aún
+      print('Error al inicializar rest_time: $e');
+    }
+  }
+
+  Future<void> _createDB(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE usuario (
+        id TEXT PRIMARY KEY NOT NULL,
+        first_name TEXT NOT NULL,
+        last_name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        phone TEXT,
+        address TEXT,
+        status TEXT NOT NULL DEFAULT 'true',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE exercise (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        min_repetitions INTEGER,
+        max_repetitions INTEGER,
+        initial_weight REAL,
+        max_weight REAL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE user_exercise (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        exercise_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        time TEXT NOT NULL,
+        weight REAL NOT NULL,
+        repetitions INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuario(id),
+        FOREIGN KEY (exercise_id) REFERENCES exercise(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE rest_time (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL UNIQUE,
+        hours INTEGER,
+        minutes INTEGER,
+        seconds INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // Crear registro inicial de descanso entre series
+    final now = DateTime.now().toIso8601String();
+    await db.insert('rest_time', {
+      'id': 'rest_series_001',
+      'name': 'descanso entre series',
+      'hours': null,
+      'minutes': 3,
+      'seconds': null,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS exercise (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          min_repetitions INTEGER,
+          max_repetitions INTEGER,
+          initial_weight REAL,
+          max_weight REAL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS user_exercise (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL,
+          exercise_id TEXT NOT NULL,
+          date TEXT NOT NULL,
+          time TEXT NOT NULL,
+          weight REAL NOT NULL,
+          repetitions INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES usuario(id),
+          FOREIGN KEY (exercise_id) REFERENCES exercise(id)
+        )
+      ''');
+    }
+    if (oldVersion < 3) {
+      // Migrar tabla exercise para permitir NULL
+      await _migrateExerciseTable(db);
+    }
+    if (oldVersion < 4) {
+      // Crear tabla rest_time
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS rest_time (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL UNIQUE,
+          hours INTEGER,
+          minutes INTEGER,
+          seconds INTEGER,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+
+      // Crear registro inicial si no existe
+      final existing = await db.query(
+        'rest_time',
+        where: 'name = ?',
+        whereArgs: ['descanso entre series'],
+      );
+
+      if (existing.isEmpty) {
+        final now = DateTime.now().toIso8601String();
+        await db.insert('rest_time', {
+          'id': 'rest_series_001',
+          'name': 'descanso entre series',
+          'hours': null,
+          'minutes': 3,
+          'seconds': null,
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    }
+  }
+
+  Future<void> _migrateExerciseTable(Database db) async {
+    try {
+      // Verificar si las columnas ya permiten NULL
+      final tableInfo = await db.rawQuery("PRAGMA table_info(exercise)");
+      final columns = tableInfo.map((row) => row['name'] as String).toList();
+      
+      // Si la tabla existe pero las columnas no permiten NULL, necesitamos recrearla
+      // SQLite no soporta ALTER COLUMN directamente, así que creamos una nueva tabla
+      if (columns.contains('min_repetitions')) {
+        // Verificar si necesitamos migrar
+        final columnInfo = tableInfo.firstWhere(
+          (row) => row['name'] == 'min_repetitions',
+          orElse: () => {},
+        );
+        
+        // Si la columna existe pero no permite NULL, recreamos la tabla
+        if (columnInfo.isNotEmpty && columnInfo['notnull'] == 1) {
+          await db.execute('''
+            CREATE TABLE exercise_new (
+              id TEXT PRIMARY KEY NOT NULL,
+              name TEXT NOT NULL,
+              min_repetitions INTEGER,
+              max_repetitions INTEGER,
+              initial_weight REAL,
+              max_weight REAL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          
+          await db.execute('''
+            INSERT INTO exercise_new 
+            SELECT id, name, min_repetitions, max_repetitions, initial_weight, max_weight, created_at, updated_at 
+            FROM exercise
+          ''');
+          
+          await db.execute('DROP TABLE exercise');
+          await db.execute('ALTER TABLE exercise_new RENAME TO exercise');
+        }
+      }
+    } catch (e) {
+      // Si hay error, la tabla probablemente ya está actualizada o no existe
+      print('Error en migración de exercise: $e');
+    }
+  }
+
+  Future<void> close() async {
+    final db = await instance.database;
+    await db.close();
+  }
+}
+

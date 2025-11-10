@@ -1,0 +1,95 @@
+import '../../domain/entities/exercise.dart';
+import '../../domain/repositories/exercise_repository.dart';
+import '../database/database_helper.dart';
+
+class ExerciseRepositoryImpl implements ExerciseRepository {
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  @override
+  Future<String> create(Exercise exercise) async {
+    final db = await _dbHelper.database;
+    await db.insert(
+      'exercise',
+      {
+        'id': exercise.id,
+        'name': exercise.name,
+        'min_repetitions': exercise.minRepetitions,
+        'max_repetitions': exercise.maxRepetitions,
+        'initial_weight': exercise.initialWeight,
+        'max_weight': exercise.maxWeight,
+        'created_at': exercise.createdAt.toIso8601String(),
+        'updated_at': exercise.updatedAt.toIso8601String(),
+      },
+    );
+    return exercise.id;
+  }
+
+  @override
+  Future<Exercise?> getById(String id) async {
+    final db = await _dbHelper.database;
+    final maps = await db.query(
+      'exercise',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    if (maps.isEmpty) return null;
+
+    return _mapToExercise(maps.first);
+  }
+
+  @override
+  Future<List<Exercise>> getAll() async {
+    final db = await _dbHelper.database;
+    final maps = await db.query('exercise');
+    return maps.map((map) => _mapToExercise(map)).toList();
+  }
+
+  @override
+  Future<bool> update(Exercise exercise) async {
+    final db = await _dbHelper.database;
+    final count = await db.update(
+      'exercise',
+      {
+        'name': exercise.name,
+        'min_repetitions': exercise.minRepetitions,
+        'max_repetitions': exercise.maxRepetitions,
+        'initial_weight': exercise.initialWeight,
+        'max_weight': exercise.maxWeight,
+        'updated_at': exercise.updatedAt.toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [exercise.id],
+    );
+    return count > 0;
+  }
+
+  @override
+  Future<bool> delete(String id) async {
+    final db = await _dbHelper.database;
+    final count = await db.delete(
+      'exercise',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
+  }
+
+  Exercise _mapToExercise(Map<String, dynamic> map) {
+    return Exercise(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      minRepetitions: map['min_repetitions'] as int?,
+      maxRepetitions: map['max_repetitions'] as int?,
+      initialWeight: map['initial_weight'] != null 
+          ? (map['initial_weight'] as num).toDouble() 
+          : null,
+      maxWeight: map['max_weight'] != null 
+          ? (map['max_weight'] as num).toDouble() 
+          : null,
+      createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: DateTime.parse(map['updated_at'] as String),
+    );
+  }
+}
+
