@@ -8,6 +8,7 @@ import 'infrastructure/repositories/theme_config_repository_impl.dart';
 import 'application/usecases/create_user_usecase.dart';
 import 'application/usecases/check_users_exist_usecase.dart';
 import 'application/usecases/get_first_user_usecase.dart';
+import 'application/usecases/update_user_usecase.dart';
 import 'application/usecases/create_exercise_usecase.dart';
 import 'application/usecases/get_all_exercises_usecase.dart';
 import 'application/usecases/update_exercise_usecase.dart';
@@ -20,10 +21,11 @@ import 'application/usecases/remove_exercise_from_schedule_usecase.dart';
 import 'application/usecases/check_exercise_in_schedule_usecase.dart';
 import 'application/usecases/get_theme_config_usecase.dart';
 import 'application/usecases/save_theme_config_usecase.dart';
+import 'application/usecases/update_rest_time_usecase.dart';
 import 'infrastructure/repositories/exercise_schedule_repository_impl.dart';
 import 'presentation/exercises/screens/add_exercise_to_schedule_screen.dart';
 import 'presentation/theme/services/theme_service.dart';
-import 'presentation/theme/screens/theme_config_screen.dart';
+import 'presentation/settings/screens/settings_screen.dart';
 import 'domain/entities/user.dart';
 import 'presentation/auth/services/auth_service.dart';
 import 'presentation/auth/screens/register_screen.dart';
@@ -219,6 +221,12 @@ class _MyHomePageState extends State<MyHomePage> {
       GetThemeConfigUseCase(_themeRepository);
   late final SaveThemeConfigUseCase _saveThemeConfigUseCase =
       SaveThemeConfigUseCase(_themeRepository);
+  late final GetFirstUserUseCase _getFirstUserUseCase =
+      GetFirstUserUseCase(widget.userRepository);
+  late final UpdateUserUseCase _updateUserUseCase =
+      UpdateUserUseCase(widget.userRepository);
+  late final UpdateRestTimeUseCase _updateRestTimeUseCase =
+      UpdateRestTimeUseCase(_restTimeRepository);
 
   @override
   void initState() {
@@ -360,20 +368,28 @@ class _MyHomePageState extends State<MyHomePage> {
         title: Text(widget.title),
         actions: [
           IconButton(
-            icon: const Icon(Icons.palette),
+            icon: const Icon(Icons.settings),
             onPressed: () async {
               await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => ThemeConfigScreen(
+                  builder: (context) => SettingsScreen(
+                    getFirstUserUseCase: _getFirstUserUseCase,
+                    updateUserUseCase: _updateUserUseCase,
+                    getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
+                    updateRestTimeUseCase: _updateRestTimeUseCase,
                     getThemeConfigUseCase: _getThemeConfigUseCase,
                     saveThemeConfigUseCase: _saveThemeConfigUseCase,
                     onThemeChanged: widget.onThemeChanged,
+                    onUserChanged: () {
+                      _loadUser();
+                      _loadTodayExercises();
+                    },
                   ),
                 ),
               );
             },
-            tooltip: 'Configurar Colores',
+            tooltip: 'Configuración',
           ),
         ],
       ),
