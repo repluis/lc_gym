@@ -266,6 +266,19 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
+  String _getDayName(int weekday) {
+    const days = [
+      'Lunes',
+      'Martes',
+      'Miércoles',
+      'Jueves',
+      'Viernes',
+      'Sábado',
+      'Domingo',
+    ];
+    return days[(weekday - 1) % 7];
+  }
+
   Future<void> _loadTodayExercises() async {
     if (_currentUser == null) return;
     
@@ -424,14 +437,32 @@ class _MyHomePageState extends State<MyHomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Saludo al usuario
+                        // Saludo al usuario con día actual
                         Padding(
                           padding: const EdgeInsets.only(bottom: 24.0),
-                          child: Text(
-                            'Hola, ${_currentUser!.firstName}!',
-                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: 'Hola, ${_currentUser!.firstName}! ',
+                                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                    TextSpan(
+                                      text: 'Feliz ${_getDayName(DateTime.now().weekday)} 😊',
+                                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: Theme.of(context).colorScheme.primary,
+                                          ),
+                                    ),
+                                  ],
                                 ),
+                              ),
+                            ],
                           ),
                         ),
                         // Título de ejercicios programados para hoy
