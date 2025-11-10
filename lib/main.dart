@@ -11,6 +11,8 @@ import 'application/usecases/create_exercise_usecase.dart';
 import 'application/usecases/get_all_exercises_usecase.dart';
 import 'application/usecases/create_user_exercise_usecase.dart';
 import 'application/usecases/get_rest_time_by_name_usecase.dart';
+import 'application/usecases/count_today_series_usecase.dart';
+import 'application/usecases/get_today_exercises_stats_usecase.dart';
 import 'domain/entities/user.dart';
 import 'presentation/auth/services/auth_service.dart';
 import 'presentation/auth/screens/register_screen.dart';
@@ -131,6 +133,8 @@ class _MyHomePageState extends State<MyHomePage> {
   User? _currentUser;
   bool _isLoadingUser = true;
   bool _hasLoadedUser = false;
+  List<ExerciseStats> _todayExercises = [];
+  bool _isLoadingExercises = false;
 
   // Repositories and use cases - inicializados directamente
   final ExerciseRepositoryImpl _exerciseRepository = ExerciseRepositoryImpl();
@@ -146,6 +150,10 @@ class _MyHomePageState extends State<MyHomePage> {
       CreateUserExerciseUseCase(_userExerciseRepository, _exerciseRepository);
   late final GetRestTimeByNameUseCase _getRestTimeByNameUseCase = 
       GetRestTimeByNameUseCase(_restTimeRepository);
+  late final CountTodaySeriesUseCase _countTodaySeriesUseCase = 
+      CountTodaySeriesUseCase(_userExerciseRepository);
+  late final GetTodayExercisesStatsUseCase _getTodayExercisesStatsUseCase = 
+      GetTodayExercisesStatsUseCase(_userExerciseRepository, _exerciseRepository);
 
   @override
   void initState() {
@@ -165,6 +173,35 @@ class _MyHomePageState extends State<MyHomePage> {
         _currentUser = user;
         _isLoadingUser = false;
       });
+      
+      // Cargar ejercicios del día después de cargar el usuario
+      if (user != null) {
+        _loadTodayExercises();
+      }
+    }
+  }
+
+  Future<void> _loadTodayExercises() async {
+    if (_currentUser == null) return;
+    
+    setState(() {
+      _isLoadingExercises = true;
+    });
+
+    try {
+      final stats = await _getTodayExercisesStatsUseCase.execute(_currentUser!.id);
+      if (mounted) {
+        setState(() {
+          _todayExercises = stats;
+          _isLoadingExercises = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingExercises = false;
+        });
+      }
     }
   }
 
@@ -199,9 +236,13 @@ class _MyHomePageState extends State<MyHomePage> {
             onRefresh: () {},
             createUserExerciseUseCase: _createUserExerciseUseCase,
             getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
+            countTodaySeriesUseCase: _countTodaySeriesUseCase,
           ),
         ),
       );
+      
+      // Recargar ejercicios del día al regresar
+      _loadTodayExercises();
     }
   }
 
@@ -212,26 +253,137 @@ class _MyHomePageState extends State<MyHomePage> {
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(widget.title),
       ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            if (_isLoadingUser)
-              const CircularProgressIndicator()
-            else if (_currentUser != null)
-              Text(
-                '${_currentUser!.firstName} ${_currentUser!.lastName}',
-                style: Theme.of(context).textTheme.headlineMedium,
-              )
-            else
-              Text(
-                'Usuario no encontrado',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-          ],
-        ),
-      ),
+      body: _isLoadingUser
+          ? const Center(child: CircularProgressIndicator())
+          : _currentUser == null
+              ? const Center(
+                  child: Text('Usuario no encontrado'),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadTodayExercises,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Saludo al usuario
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 24.0),
+                          child: Text(
+                            'Hola, ${_currentUser!.firstName}!',
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ),
+                        // Título de ejercicios de hoy
+                        Text(
+                          'Ejercicios de Hoy',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                        const SizedBox(height: 16),
+                        // Lista de ejercicios
+                        if (_isLoadingExercises)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(32.0),
+                              child: CircularProgressIndicator(),
+                            ),
+                          )
+                        else if (_todayExercises.isEmpty)
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.fitness_center,
+                                    size: 64,
+                                    color: Colors.grey[400],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'No hay ejercicios realizados hoy',
+                                    style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Comienza tu entrenamiento!',
+                                    style: TextStyle(
+                                      color: Colors.grey[500],
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          ..._todayExercises.map((stats) => Card(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.fitness_center,
+                                    size: 32,
+                                    color: Colors.blue,
+                                  ),
+                                  title: Text(
+                                    stats.exercise.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.repeat,
+                                            size: 16,
+                                            color: Colors.grey,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '${stats.seriesCount} ${stats.seriesCount == 1 ? 'serie' : 'series'}',
+                                            style: const TextStyle(fontSize: 14),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.trending_up,
+                                            size: 16,
+                                            color: Colors.green,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Peso máximo: ${stats.maxWeight}kg',
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )),
+                      ],
+                    ),
+                  ),
+                ),
       floatingActionButton: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [

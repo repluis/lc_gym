@@ -3,6 +3,7 @@ import '../../../domain/entities/exercise.dart';
 import '../../../domain/entities/user.dart';
 import '../../../application/usecases/create_user_exercise_usecase.dart';
 import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
+import '../../../application/usecases/count_today_series_usecase.dart';
 import 'rest_timer_screen.dart';
 
 class ExerciseListScreen extends StatefulWidget {
@@ -11,6 +12,7 @@ class ExerciseListScreen extends StatefulWidget {
   final VoidCallback onRefresh;
   final CreateUserExerciseUseCase createUserExerciseUseCase;
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
+  final CountTodaySeriesUseCase countTodaySeriesUseCase;
 
   const ExerciseListScreen({
     super.key,
@@ -19,6 +21,7 @@ class ExerciseListScreen extends StatefulWidget {
     required this.onRefresh,
     required this.createUserExerciseUseCase,
     required this.getRestTimeByNameUseCase,
+    required this.countTodaySeriesUseCase,
   });
 
   @override
@@ -86,6 +89,7 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                       currentUser: widget.currentUser,
                       createUserExerciseUseCase: widget.createUserExerciseUseCase,
                       getRestTimeByNameUseCase: widget.getRestTimeByNameUseCase,
+                      countTodaySeriesUseCase: widget.countTodaySeriesUseCase,
                     ),
                   ),
                 );
@@ -104,6 +108,7 @@ class ExerciseWorkoutScreen extends StatefulWidget {
   final User currentUser;
   final CreateUserExerciseUseCase createUserExerciseUseCase;
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
+  final CountTodaySeriesUseCase countTodaySeriesUseCase;
 
   const ExerciseWorkoutScreen({
     super.key,
@@ -111,6 +116,7 @@ class ExerciseWorkoutScreen extends StatefulWidget {
     required this.currentUser,
     required this.createUserExerciseUseCase,
     required this.getRestTimeByNameUseCase,
+    required this.countTodaySeriesUseCase,
   });
 
   @override
@@ -122,6 +128,8 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
   bool _isRunning = false;
   double _weight = 0.0;
   int? _repetitions;
+  int _currentSeries = 0;
+  bool _isLoadingSeries = true;
   final _weightController = TextEditingController();
   final _repetitionsController = TextEditingController();
 
@@ -130,6 +138,20 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
     super.initState();
     _weight = widget.exercise.initialWeight ?? 0.0;
     _weightController.text = _weight > 0 ? _weight.toString() : '';
+    _loadSeriesCount();
+  }
+
+  Future<void> _loadSeriesCount() async {
+    final count = await widget.countTodaySeriesUseCase.execute(
+      widget.currentUser.id,
+      widget.exercise.id,
+    );
+    if (mounted) {
+      setState(() {
+        _currentSeries = count;
+        _isLoadingSeries = false;
+      });
+    }
   }
 
   @override
@@ -257,6 +279,8 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
       _weightController.text = _weight > 0 ? _weight.toString() : '';
       _repetitionsController.clear();
     });
+    // Recargar el contador de series después de guardar
+    _loadSeriesCount();
   }
 
   Future<void> _saveWorkout() async {
@@ -320,6 +344,23 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // Número de serie del día
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: _isLoadingSeries
+                  ? const Center(child: CircularProgressIndicator())
+                  : Text(
+                      'Serie #${_currentSeries + 1}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
