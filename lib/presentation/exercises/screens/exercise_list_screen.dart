@@ -7,6 +7,7 @@ import '../../../application/usecases/count_today_series_usecase.dart';
 import '../../../application/usecases/update_exercise_usecase.dart';
 import '../../../application/usecases/delete_exercise_usecase.dart';
 import '../../../application/usecases/get_today_series_usecase.dart';
+import '../../../application/usecases/get_all_exercises_usecase.dart';
 import '../../../domain/entities/user_exercise.dart';
 import 'rest_timer_screen.dart';
 import 'edit_exercise_screen.dart';
@@ -20,6 +21,7 @@ class ExerciseListScreen extends StatefulWidget {
   final CountTodaySeriesUseCase countTodaySeriesUseCase;
   final UpdateExerciseUseCase updateExerciseUseCase;
   final DeleteExerciseUseCase deleteExerciseUseCase;
+  final GetAllExercisesUseCase getAllExercisesUseCase;
 
   const ExerciseListScreen({
     super.key,
@@ -31,6 +33,7 @@ class ExerciseListScreen extends StatefulWidget {
     required this.countTodaySeriesUseCase,
     required this.updateExerciseUseCase,
     required this.deleteExerciseUseCase,
+    required this.getAllExercisesUseCase,
   });
 
   @override
@@ -38,6 +41,36 @@ class ExerciseListScreen extends StatefulWidget {
 }
 
 class _ExerciseListScreenState extends State<ExerciseListScreen> {
+  List<Exercise> _exercises = [];
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _exercises = widget.exercises;
+  }
+
+  Future<void> _loadExercises() async {
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      final exercises = await widget.getAllExercisesUseCase.execute();
+      if (mounted) {
+        setState(() {
+          _exercises = exercises;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   Future<void> _showDeleteConfirmation(BuildContext context, Exercise exercise) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -71,6 +104,8 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                 backgroundColor: Colors.green,
               ),
             );
+            // Recargar la lista de ejercicios
+            await _loadExercises();
             widget.onRefresh();
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -96,7 +131,17 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.exercises.isEmpty) {
+    if (_isLoading) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Ejercicios'),
+          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_exercises.isEmpty) {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Ejercicios'),
@@ -114,9 +159,9 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       ),
       body: ListView.builder(
-        itemCount: widget.exercises.length,
+        itemCount: _exercises.length,
         itemBuilder: (context, index) {
-          final exercise = widget.exercises[index];
+          final exercise = _exercises[index];
           return Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: ListTile(
@@ -162,7 +207,10 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                     builder: (context) => EditExerciseScreen(
                       exercise: exercise,
                       updateExerciseUseCase: widget.updateExerciseUseCase,
-                      onExerciseUpdated: widget.onRefresh,
+                      onExerciseUpdated: () {
+                        _loadExercises();
+                        widget.onRefresh();
+                      },
                     ),
                   ),
                 );
@@ -264,9 +312,23 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
   }
 
   void _startTimer() {
+    // Validar que el peso sea mayor a 0
+    final weightValue = double.tryParse(_weightController.text) ?? 0.0;
+    if (weightValue <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Por favor ingresa un peso válido antes de iniciar'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isRunning = true;
       _seconds = 0;
+      _weight = weightValue;
     });
     _runTimer();
   }
@@ -526,7 +588,20 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
                     children: [
                       if (!_isRunning)
                         ElevatedButton.icon(
-                          onPressed: _startTimer,
+                          onPressed: () {
+                            final weightValue = double.tryParse(_weightController.text) ?? 0.0;
+                            if (weightValue <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Por favor ingresa un peso válido antes de iniciar'),
+                                  backgroundColor: Colors.orange,
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                            } else {
+                              _startTimer();
+                            }
+                          },
                           icon: const Icon(Icons.play_arrow),
                           label: const Text('Iniciar'),
                           style: ElevatedButton.styleFrom(

@@ -248,7 +248,7 @@ class _MyHomePageState extends State<MyHomePage> {
     final user = await getFirstUserUseCase.execute();
     
     if (mounted) {
-      setState(() {
+    setState(() {
         _currentUser = user;
         _isLoadingUser = false;
       });
@@ -270,7 +270,7 @@ class _MyHomePageState extends State<MyHomePage> {
     try {
       final scheduled = await _getTodayScheduledExercisesUseCase.execute(_currentUser!.id);
       if (mounted) {
-        setState(() {
+    setState(() {
           _scheduledExercises = scheduled;
           _isLoadingExercises = false;
         });
@@ -359,6 +359,7 @@ class _MyHomePageState extends State<MyHomePage> {
             countTodaySeriesUseCase: _countTodaySeriesUseCase,
             updateExerciseUseCase: _updateExerciseUseCase,
             deleteExerciseUseCase: _deleteExerciseUseCase,
+            getAllExercisesUseCase: _getAllExercisesUseCase,
           ),
         ),
       );
@@ -455,7 +456,7 @@ class _MyHomePageState extends State<MyHomePage> {
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.all(24.0),
-                              child: Column(
+        child: Column(
                                 children: [
                                   Icon(
                                     Icons.fitness_center,
@@ -472,17 +473,17 @@ class _MyHomePageState extends State<MyHomePage> {
                                     textAlign: TextAlign.center,
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
+            Text(
                                     'Agrega ejercicios a tu rutina!',
                                     style: TextStyle(
                                       color: Colors.grey[500],
                                       fontSize: 14,
                                     ),
                                     textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              ),
-                            ),
+            ),
+          ],
+        ),
+      ),
                           )
                         else
                           ..._scheduledExercises.map((scheduled) => Card(
@@ -500,8 +501,11 @@ class _MyHomePageState extends State<MyHomePage> {
                                       fontSize: 18,
                                     ),
                                   ),
-                                  subtitle: scheduled.maxWeight != null
-                                      ? Row(
+                                  subtitle: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      if (scheduled.maxWeight != null)
+                                        Row(
                                           children: [
                                             const Icon(
                                               Icons.trending_up,
@@ -518,10 +522,47 @@ class _MyHomePageState extends State<MyHomePage> {
                                             ),
                                           ],
                                         )
-                                      : const Text(
-                                          'Peso máximo: No definido',
-                                          style: TextStyle(fontSize: 14),
+                                      else
+                                        const Row(
+                                          children: [
+                                            Icon(
+                                              Icons.trending_up,
+                                              size: 16,
+                                              color: Colors.grey,
+                                            ),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              'Peso máximo: No definido',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: Colors.grey,
+                                              ),
+                                            ),
+                                          ],
                                         ),
+                                      if (scheduled.exercise.goal != null) ...[
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.flag,
+                                              size: 16,
+                                              color: Colors.orange,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Meta: ${scheduled.exercise.goal}kg',
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                                color: Colors.orange,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                   trailing: const Icon(Icons.arrow_forward_ios),
                                   onTap: () => _openExerciseWorkout(scheduled),
                                 ),
