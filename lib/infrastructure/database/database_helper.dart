@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -95,6 +95,27 @@ class DatabaseHelper {
           seconds INTEGER,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
+        )
+      ''');
+    }
+
+    // Verificar si la tabla exercise_schedule existe
+    final exerciseScheduleTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='exercise_schedule'",
+    );
+    
+    if (exerciseScheduleTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS exercise_schedule (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL,
+          exercise_id TEXT NOT NULL,
+          day_of_week INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES usuario(id),
+          FOREIGN KEY (exercise_id) REFERENCES exercise(id),
+          UNIQUE(user_id, exercise_id, day_of_week)
         )
       ''');
     }
@@ -195,6 +216,20 @@ class DatabaseHelper {
       'created_at': now,
       'updated_at': now,
     });
+
+    await db.execute('''
+      CREATE TABLE exercise_schedule (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        exercise_id TEXT NOT NULL,
+        day_of_week INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuario(id),
+        FOREIGN KEY (exercise_id) REFERENCES exercise(id),
+        UNIQUE(user_id, exercise_id, day_of_week)
+      )
+    ''');
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -265,6 +300,22 @@ class DatabaseHelper {
           'updated_at': now,
         });
       }
+    }
+    if (oldVersion < 5) {
+      // Crear tabla exercise_schedule
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS exercise_schedule (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL,
+          exercise_id TEXT NOT NULL,
+          day_of_week INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES usuario(id),
+          FOREIGN KEY (exercise_id) REFERENCES exercise(id),
+          UNIQUE(user_id, exercise_id, day_of_week)
+        )
+      ''');
     }
   }
 

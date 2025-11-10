@@ -12,12 +12,17 @@ import 'application/usecases/get_all_exercises_usecase.dart';
 import 'application/usecases/create_user_exercise_usecase.dart';
 import 'application/usecases/get_rest_time_by_name_usecase.dart';
 import 'application/usecases/count_today_series_usecase.dart';
-import 'application/usecases/get_today_exercises_stats_usecase.dart';
+import 'application/usecases/get_today_scheduled_exercises_usecase.dart';
+import 'application/usecases/add_exercise_to_schedule_usecase.dart';
+import 'application/usecases/remove_exercise_from_schedule_usecase.dart';
+import 'application/usecases/check_exercise_in_schedule_usecase.dart';
+import 'infrastructure/repositories/exercise_schedule_repository_impl.dart';
+import 'presentation/exercises/screens/add_exercise_to_schedule_screen.dart';
 import 'domain/entities/user.dart';
 import 'presentation/auth/services/auth_service.dart';
 import 'presentation/auth/screens/register_screen.dart';
 import 'presentation/exercises/screens/add_exercise_screen.dart';
-import 'presentation/exercises/screens/exercise_list_screen.dart';
+import 'presentation/exercises/screens/exercise_list_screen.dart' show ExerciseListScreen, ExerciseWorkoutScreen;
 
 void main() async {
   // Initialize the widgets binding
@@ -133,13 +138,14 @@ class _MyHomePageState extends State<MyHomePage> {
   User? _currentUser;
   bool _isLoadingUser = true;
   bool _hasLoadedUser = false;
-  List<ExerciseStats> _todayExercises = [];
+  List<ScheduledExercise> _scheduledExercises = [];
   bool _isLoadingExercises = false;
 
   // Repositories and use cases - inicializados directamente
   final ExerciseRepositoryImpl _exerciseRepository = ExerciseRepositoryImpl();
   final UserExerciseRepositoryImpl _userExerciseRepository = UserExerciseRepositoryImpl();
   final RestTimeRepositoryImpl _restTimeRepository = RestTimeRepositoryImpl();
+  final ExerciseScheduleRepositoryImpl _exerciseScheduleRepository = ExerciseScheduleRepositoryImpl();
   
   // Inicializar use cases directamente usando los repositorios
   late final CreateExerciseUseCase _createExerciseUseCase = 
@@ -152,8 +158,14 @@ class _MyHomePageState extends State<MyHomePage> {
       GetRestTimeByNameUseCase(_restTimeRepository);
   late final CountTodaySeriesUseCase _countTodaySeriesUseCase = 
       CountTodaySeriesUseCase(_userExerciseRepository);
-  late final GetTodayExercisesStatsUseCase _getTodayExercisesStatsUseCase = 
-      GetTodayExercisesStatsUseCase(_userExerciseRepository, _exerciseRepository);
+  late final GetTodayScheduledExercisesUseCase _getTodayScheduledExercisesUseCase = 
+      GetTodayScheduledExercisesUseCase(_exerciseScheduleRepository, _exerciseRepository);
+  late final AddExerciseToScheduleUseCase _addExerciseToScheduleUseCase = 
+      AddExerciseToScheduleUseCase(_exerciseScheduleRepository);
+  late final RemoveExerciseFromScheduleUseCase _removeExerciseFromScheduleUseCase = 
+      RemoveExerciseFromScheduleUseCase(_exerciseScheduleRepository);
+  late final CheckExerciseInScheduleUseCase _checkExerciseInScheduleUseCase = 
+      CheckExerciseInScheduleUseCase(_exerciseScheduleRepository);
 
   @override
   void initState() {
@@ -189,10 +201,10 @@ class _MyHomePageState extends State<MyHomePage> {
     });
 
     try {
-      final stats = await _getTodayExercisesStatsUseCase.execute(_currentUser!.id);
+      final scheduled = await _getTodayScheduledExercisesUseCase.execute(_currentUser!.id);
       if (mounted) {
         setState(() {
-          _todayExercises = stats;
+          _scheduledExercises = scheduled;
           _isLoadingExercises = false;
         });
       }
@@ -203,6 +215,46 @@ class _MyHomePageState extends State<MyHomePage> {
         });
       }
     }
+  }
+
+  Future<void> _openAddExerciseToSchedule() async {
+    if (_currentUser == null) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddExerciseToScheduleScreen(
+          userId: _currentUser!.id,
+          getAllExercisesUseCase: _getAllExercisesUseCase,
+          addExerciseToScheduleUseCase: _addExerciseToScheduleUseCase,
+          removeExerciseFromScheduleUseCase: _removeExerciseFromScheduleUseCase,
+          checkExerciseInScheduleUseCase: _checkExerciseInScheduleUseCase,
+        ),
+      ),
+    );
+
+    // Recargar ejercicios programados al regresar
+    _loadTodayExercises();
+  }
+
+  Future<void> _openExerciseWorkout(ScheduledExercise scheduledExercise) async {
+    if (_currentUser == null) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ExerciseWorkoutScreen(
+          exercise: scheduledExercise.exercise,
+          currentUser: _currentUser!,
+          createUserExerciseUseCase: _createUserExerciseUseCase,
+          getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
+          countTodaySeriesUseCase: _countTodaySeriesUseCase,
+        ),
+      ),
+    );
+
+    // Recargar ejercicios programados al regresar
+    _loadTodayExercises();
   }
 
   Future<void> _openAddExerciseForm() async {
@@ -277,15 +329,25 @@ class _MyHomePageState extends State<MyHomePage> {
                                 ),
                           ),
                         ),
-                        // Título de ejercicios de hoy
-                        Text(
-                          'Ejercicios de Hoy',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                        // Título de ejercicios programados para hoy
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Ejercicios Programados',
+                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle),
+                              onPressed: _openAddExerciseToSchedule,
+                              tooltip: 'Agregar Ejercicio',
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 16),
-                        // Lista de ejercicios
+                        // Lista de ejercicios programados
                         if (_isLoadingExercises)
                           const Center(
                             child: Padding(
@@ -293,7 +355,7 @@ class _MyHomePageState extends State<MyHomePage> {
                               child: CircularProgressIndicator(),
                             ),
                           )
-                        else if (_todayExercises.isEmpty)
+                        else if (_scheduledExercises.isEmpty)
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.all(24.0),
@@ -306,26 +368,28 @@ class _MyHomePageState extends State<MyHomePage> {
                                   ),
                                   const SizedBox(height: 16),
                                   Text(
-                                    'No hay ejercicios realizados hoy',
+                                    'No hay ejercicios programados para hoy',
                                     style: TextStyle(
                                       color: Colors.grey[600],
                                       fontSize: 16,
                                     ),
+                                    textAlign: TextAlign.center,
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'Comienza tu entrenamiento!',
+                                    'Agrega ejercicios a tu rutina!',
                                     style: TextStyle(
                                       color: Colors.grey[500],
                                       fontSize: 14,
                                     ),
+                                    textAlign: TextAlign.center,
                                   ),
                                 ],
                               ),
                             ),
                           )
                         else
-                          ..._todayExercises.map((stats) => Card(
+                          ..._scheduledExercises.map((scheduled) => Card(
                                 margin: const EdgeInsets.only(bottom: 12),
                                 child: ListTile(
                                   leading: const Icon(
@@ -334,50 +398,36 @@ class _MyHomePageState extends State<MyHomePage> {
                                     color: Colors.blue,
                                   ),
                                   title: Text(
-                                    stats.exercise.name,
+                                    scheduled.exercise.name,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 18,
                                     ),
                                   ),
-                                  subtitle: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.repeat,
-                                            size: 16,
-                                            color: Colors.grey,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '${stats.seriesCount} ${stats.seriesCount == 1 ? 'serie' : 'series'}',
-                                            style: const TextStyle(fontSize: 14),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.trending_up,
-                                            size: 16,
-                                            color: Colors.green,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'Peso máximo: ${stats.maxWeight}kg',
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w500,
+                                  subtitle: scheduled.maxWeight != null
+                                      ? Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.trending_up,
+                                              size: 16,
+                                              color: Colors.green,
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Peso máximo: ${scheduled.maxWeight}kg',
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : const Text(
+                                          'Peso máximo: No definido',
+                                          style: TextStyle(fontSize: 14),
+                                        ),
+                                  trailing: const Icon(Icons.arrow_forward_ios),
+                                  onTap: () => _openExerciseWorkout(scheduled),
                                 ),
                               )),
                       ],
