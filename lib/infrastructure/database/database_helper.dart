@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -48,6 +48,7 @@ class DatabaseHelper {
           max_repetitions INTEGER,
           initial_weight REAL,
           max_weight REAL,
+          goal REAL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -55,6 +56,7 @@ class DatabaseHelper {
     } else {
       // Si la tabla existe, verificar y alterar columnas si es necesario
       await _migrateExerciseTable(db);
+      await _addGoalColumnIfNeeded(db);
     }
 
     // Verificar si la tabla user_exercise existe
@@ -172,6 +174,7 @@ class DatabaseHelper {
         max_repetitions INTEGER,
         initial_weight REAL,
         max_weight REAL,
+        goal REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -317,6 +320,23 @@ class DatabaseHelper {
         )
       ''');
     }
+    if (oldVersion < 6) {
+      // Agregar columna goal a exercise
+      await _addGoalColumnIfNeeded(db);
+    }
+  }
+
+  Future<void> _addGoalColumnIfNeeded(Database db) async {
+    try {
+      final tableInfo = await db.rawQuery("PRAGMA table_info(exercise)");
+      final columns = tableInfo.map((row) => row['name'] as String).toList();
+      
+      if (!columns.contains('goal')) {
+        await db.execute('ALTER TABLE exercise ADD COLUMN goal REAL');
+      }
+    } catch (e) {
+      print('Error al agregar columna goal: $e');
+    }
   }
 
   Future<void> _migrateExerciseTable(Database db) async {
@@ -336,6 +356,9 @@ class DatabaseHelper {
         
         // Si la columna existe pero no permite NULL, recreamos la tabla
         if (columnInfo.isNotEmpty && columnInfo['notnull'] == 1) {
+          // Verificar si goal existe antes de recrear
+          final hasGoal = columns.contains('goal');
+          
           await db.execute('''
             CREATE TABLE exercise_new (
               id TEXT PRIMARY KEY NOT NULL,
@@ -344,16 +367,25 @@ class DatabaseHelper {
               max_repetitions INTEGER,
               initial_weight REAL,
               max_weight REAL,
+              goal REAL,
               created_at TEXT NOT NULL,
               updated_at TEXT NOT NULL
             )
           ''');
           
-          await db.execute('''
-            INSERT INTO exercise_new 
-            SELECT id, name, min_repetitions, max_repetitions, initial_weight, max_weight, created_at, updated_at 
-            FROM exercise
-          ''');
+          if (hasGoal) {
+            await db.execute('''
+              INSERT INTO exercise_new 
+              SELECT id, name, min_repetitions, max_repetitions, initial_weight, max_weight, goal, created_at, updated_at 
+              FROM exercise
+            ''');
+          } else {
+            await db.execute('''
+              INSERT INTO exercise_new 
+              SELECT id, name, min_repetitions, max_repetitions, initial_weight, max_weight, NULL, created_at, updated_at 
+              FROM exercise
+            ''');
+          }
           
           await db.execute('DROP TABLE exercise');
           await db.execute('ALTER TABLE exercise_new RENAME TO exercise');

@@ -17,6 +17,7 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
         'max_repetitions': exercise.maxRepetitions,
         'initial_weight': exercise.initialWeight,
         'max_weight': exercise.maxWeight,
+        'goal': exercise.goal,
         'created_at': exercise.createdAt.toIso8601String(),
         'updated_at': exercise.updatedAt.toIso8601String(),
       },
@@ -56,6 +57,7 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
         'max_repetitions': exercise.maxRepetitions,
         'initial_weight': exercise.initialWeight,
         'max_weight': exercise.maxWeight,
+        'goal': exercise.goal,
         'updated_at': exercise.updatedAt.toIso8601String(),
       },
       where: 'id = ?',
@@ -86,6 +88,9 @@ class ExerciseRepositoryImpl implements ExerciseRepository {
           : null,
       maxWeight: map['max_weight'] != null 
           ? (map['max_weight'] as num).toDouble() 
+          : null,
+      goal: map['goal'] != null 
+          ? (map['goal'] as num).toDouble() 
           : null,
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),

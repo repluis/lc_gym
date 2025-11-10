@@ -4,7 +4,9 @@ import '../../../domain/entities/user.dart';
 import '../../../application/usecases/create_user_exercise_usecase.dart';
 import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../../application/usecases/count_today_series_usecase.dart';
+import '../../../application/usecases/update_exercise_usecase.dart';
 import 'rest_timer_screen.dart';
+import 'edit_exercise_screen.dart';
 
 class ExerciseListScreen extends StatefulWidget {
   final List<Exercise> exercises;
@@ -13,6 +15,7 @@ class ExerciseListScreen extends StatefulWidget {
   final CreateUserExerciseUseCase createUserExerciseUseCase;
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
   final CountTodaySeriesUseCase countTodaySeriesUseCase;
+  final UpdateExerciseUseCase updateExerciseUseCase;
 
   const ExerciseListScreen({
     super.key,
@@ -22,6 +25,7 @@ class ExerciseListScreen extends StatefulWidget {
     required this.createUserExerciseUseCase,
     required this.getRestTimeByNameUseCase,
     required this.countTodaySeriesUseCase,
+    required this.updateExerciseUseCase,
   });
 
   @override
@@ -79,17 +83,15 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                   ),
                 ],
               ),
-              trailing: const Icon(Icons.arrow_forward_ios),
+              trailing: const Icon(Icons.edit),
               onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => ExerciseWorkoutScreen(
+                    builder: (context) => EditExerciseScreen(
                       exercise: exercise,
-                      currentUser: widget.currentUser,
-                      createUserExerciseUseCase: widget.createUserExerciseUseCase,
-                      getRestTimeByNameUseCase: widget.getRestTimeByNameUseCase,
-                      countTodaySeriesUseCase: widget.countTodaySeriesUseCase,
+                      updateExerciseUseCase: widget.updateExerciseUseCase,
+                      onExerciseUpdated: widget.onRefresh,
                     ),
                   ),
                 );

@@ -22,6 +22,7 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
   final _maxRepetitionsController = TextEditingController();
   final _initialWeightController = TextEditingController();
   final _maxWeightController = TextEditingController();
+  final _goalController = TextEditingController();
   bool _isLoading = false;
 
   @override
@@ -31,6 +32,7 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
     _maxRepetitionsController.dispose();
     _initialWeightController.dispose();
     _maxWeightController.dispose();
+    _goalController.dispose();
     super.dispose();
   }
 
@@ -57,6 +59,9 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
             : null,
         maxWeight: _maxWeightController.text.isNotEmpty
             ? double.tryParse(_maxWeightController.text)
+            : null,
+        goal: _goalController.text.isNotEmpty
+            ? double.tryParse(_goalController.text)
             : null,
       );
 
@@ -210,6 +215,27 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
                           : null;
                       if (initialWeight != null && maxWeight < initialWeight) {
                         return 'El peso máximo debe ser mayor o igual al inicial';
+                      }
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _goalController,
+                  decoration: const InputDecoration(
+                    labelText: 'Meta de Peso (kg) (Opcional)',
+                    hintText: 'Ej: 50.0',
+                    prefixIcon: Icon(Icons.flag),
+                    border: OutlineInputBorder(),
+                    helperText: 'Opcional - Meta de peso a alcanzar',
+                  ),
+                  keyboardType: TextInputType.numberWithOptions(decimal: true),
+                  validator: (value) {
+                    if (value != null && value.isNotEmpty) {
+                      if (double.tryParse(value) == null ||
+                          double.parse(value) <= 0) {
+                        return 'Ingresa un peso válido mayor a 0';
                       }
                     }
                     return null;

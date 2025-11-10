@@ -14,6 +14,7 @@ class CreateExerciseUseCase {
     int? maxRepetitions,
     double? initialWeight,
     double? maxWeight,
+    double? goal,
   }) async {
     final now = DateTime.now();
     final exercise = Exercise(
@@ -23,6 +24,7 @@ class CreateExerciseUseCase {
       maxRepetitions: maxRepetitions,
       initialWeight: initialWeight,
       maxWeight: maxWeight,
+      goal: goal,
       createdAt: now,
       updatedAt: now,
     );

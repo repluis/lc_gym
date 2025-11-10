@@ -5,6 +5,7 @@ class Exercise {
   final int? maxRepetitions;
   final double? initialWeight;
   final double? maxWeight;
+  final double? goal; // Meta de peso
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -15,6 +16,7 @@ class Exercise {
     this.maxRepetitions,
     this.initialWeight,
     this.maxWeight,
+    this.goal,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -26,6 +28,7 @@ class Exercise {
     int? maxRepetitions,
     double? initialWeight,
     double? maxWeight,
+    double? goal,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -36,6 +39,7 @@ class Exercise {
       maxRepetitions: maxRepetitions ?? this.maxRepetitions,
       initialWeight: initialWeight ?? this.initialWeight,
       maxWeight: maxWeight ?? this.maxWeight,
+      goal: goal ?? this.goal,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
