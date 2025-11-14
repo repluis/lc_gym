@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../../../domain/entities/exercise.dart';
 import '../../../domain/entities/user.dart';
 import '../../../application/usecases/create_user_exercise_usecase.dart';
@@ -617,6 +618,203 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
     }
   }
 
+  Widget _buildWeightBarChart() {
+    if (_todaySeries.isEmpty) {
+      return const Center(
+        child: Text(
+          'No hay datos para mostrar',
+          style: TextStyle(color: Colors.grey),
+        ),
+      );
+    }
+
+    // Función para convertir tiempo HH:mm:ss a segundos
+    int _timeToSeconds(String timeStr) {
+      try {
+        final parts = timeStr.split(':');
+        if (parts.length == 3) {
+          final hours = int.parse(parts[0]);
+          final minutes = int.parse(parts[1]);
+          final seconds = int.parse(parts[2]);
+          return hours * 3600 + minutes * 60 + seconds;
+        }
+        return 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    // Calcular máximos para normalizar
+    final maxWeight = _todaySeries.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
+    final maxRepetitions = _todaySeries.map((s) => s.repetitions.toDouble()).reduce((a, b) => a > b ? a : b);
+    final maxTimeSeconds = _todaySeries.map((s) => _timeToSeconds(s.time).toDouble()).reduce((a, b) => a > b ? a : b);
+    
+    // Normalizar repeticiones y tiempo para que se vean proporcionales al peso
+    final repetitionScale = maxWeight / maxRepetitions;
+    final timeScale = maxWeight / maxTimeSeconds;
+
+    // Preparar datos para el gráfico con barras agrupadas
+    final barGroups = _todaySeries.asMap().entries.map((entry) {
+      final index = entry.key;
+      final serie = entry.value;
+      final normalizedReps = serie.repetitions * repetitionScale;
+      final normalizedTime = _timeToSeconds(serie.time) * timeScale;
+      
+      return BarChartGroupData(
+        x: index,
+        groupVertically: false, // Agrupar horizontalmente (lado a lado)
+        barRods: [
+          // Barra de peso
+          BarChartRodData(
+            toY: serie.weight,
+            color: Theme.of(context).colorScheme.primary,
+            width: 12,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(4),
+            ),
+          ),
+          // Barra de repeticiones (normalizadas)
+          BarChartRodData(
+            toY: normalizedReps,
+            color: Theme.of(context).colorScheme.secondary,
+            width: 12,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(4),
+            ),
+          ),
+          // Barra de tiempo (normalizado)
+          BarChartRodData(
+            toY: normalizedTime,
+            color: Colors.orange,
+            width: 12,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(4),
+            ),
+          ),
+        ],
+      );
+    }).toList();
+
+    // Calcular el máximo para el eje Y
+    final maxY = (maxWeight * 1.2).ceilToDouble(); // 20% más para espacio visual
+
+    return BarChart(
+      BarChartData(
+        alignment: BarChartAlignment.spaceAround,
+        maxY: maxY,
+        barTouchData: BarTouchData(
+          enabled: true,
+          touchTooltipData: BarTouchTooltipData(
+            tooltipBgColor: Colors.grey[800]!,
+            tooltipRoundedRadius: 8,
+            tooltipPadding: const EdgeInsets.all(8),
+            tooltipMargin: 8,
+            getTooltipItem: (group, groupIndex, rod, rodIndex) {
+              final serieIndex = group.x.toInt();
+              final serie = _todaySeries[serieIndex];
+              if (rodIndex == 0) {
+                // Tooltip para peso
+                return BarTooltipItem(
+                  'Serie ${serieIndex + 1}\nPeso: ${serie.weight}kg',
+                  const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                );
+              } else if (rodIndex == 1) {
+                // Tooltip para repeticiones
+                return BarTooltipItem(
+                  'Repeticiones: ${serie.repetitions}',
+                  const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                );
+              } else {
+                // Tooltip para tiempo
+                return BarTooltipItem(
+                  'Tiempo: ${serie.time}',
+                  const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+        titlesData: FlTitlesData(
+          show: true,
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              getTitlesWidget: (value, meta) {
+                final index = value.toInt();
+                if (index >= 0 && index < _todaySeries.length) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8.0),
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  );
+                }
+                return const Text('');
+              },
+              reservedSize: 30,
+            ),
+          ),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 50,
+              getTitlesWidget: (value, meta) {
+                if (value == meta.min || value == meta.max) {
+                  return const Text('');
+                }
+                return Text(
+                  '${value.toInt()}kg',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: maxY / 5,
+          getDrawingHorizontalLine: (value) {
+            return FlLine(
+              color: Colors.grey[300]!,
+              strokeWidth: 1,
+            );
+          },
+        ),
+        borderData: FlBorderData(
+          show: true,
+          border: Border(
+            bottom: BorderSide(color: Colors.grey[300]!, width: 1),
+            left: BorderSide(color: Colors.grey[300]!, width: 1),
+          ),
+        ),
+        barGroups: barGroups,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -744,6 +942,86 @@ class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 32),
+                  // Gráfico de barras - Peso y Repeticiones por serie
+                  if (_todaySeries.isNotEmpty) ...[
+                    const Text(
+                      'Peso y Repeticiones por Serie',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // Leyenda del gráfico
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.primary,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Peso',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.secondary,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Repeticiones',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: Colors.orange,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Tiempo',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 200,
+                      child: _buildWeightBarChart(),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                 ],
               ),
             ),
