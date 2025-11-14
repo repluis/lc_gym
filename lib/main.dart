@@ -35,6 +35,9 @@ import 'presentation/auth/services/auth_service.dart';
 import 'presentation/auth/screens/register_screen.dart';
 import 'presentation/exercises/screens/add_exercise_screen.dart';
 import 'presentation/exercises/screens/exercise_list_screen.dart' show ExerciseListScreen, ExerciseWorkoutScreen;
+import 'infrastructure/repositories/log_repository_impl.dart';
+import 'application/usecases/create_log_usecase.dart';
+import 'infrastructure/services/logging_service.dart';
 
 void main() async {
   // Initialize the widgets binding
@@ -42,6 +45,11 @@ void main() async {
 
   // Initialize the database
   await DatabaseHelper.instance.database;
+
+  // Initialize logging service
+  final logRepository = LogRepositoryImpl();
+  final createLogUseCase = CreateLogUseCase(logRepository);
+  LoggingService.instance.initialize(createLogUseCase);
 
   runApp(const MyApp());
 }

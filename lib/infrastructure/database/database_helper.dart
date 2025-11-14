@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -144,6 +144,26 @@ class DatabaseHelper {
           surface_color INTEGER NOT NULL,
           error_color INTEGER NOT NULL,
           status INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+    }
+
+    // Verificar si la tabla log existe
+    final logTable = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='log'",
+    );
+    
+    if (logTable.isEmpty) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS log (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_name TEXT NOT NULL,
+          type TEXT NOT NULL,
+          description TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          function TEXT NOT NULL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -280,6 +300,19 @@ class DatabaseHelper {
         surface_color INTEGER NOT NULL,
         error_color INTEGER NOT NULL,
         status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE log (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        description TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        function TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -455,6 +488,21 @@ class DatabaseHelper {
       await _addStatusColumnIfNeeded(db, 'rest_time');
       await _addStatusColumnIfNeeded(db, 'exercise_schedule');
       await _addStatusColumnIfNeeded(db, 'theme_config');
+    }
+    if (oldVersion < 9) {
+      // Crear tabla log
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS log (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_name TEXT NOT NULL,
+          type TEXT NOT NULL,
+          description TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          function TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
     }
   }
 

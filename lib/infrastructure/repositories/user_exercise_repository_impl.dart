@@ -1,29 +1,46 @@
 import '../../domain/entities/user_exercise.dart';
 import '../../domain/repositories/user_exercise_repository.dart';
 import '../database/database_helper.dart';
+import '../services/logging_service.dart';
 
 class UserExerciseRepositoryImpl implements UserExerciseRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
   @override
   Future<String> create(UserExercise userExercise) async {
-    final db = await _dbHelper.database;
-    await db.insert(
-      'user_exercise',
-      {
-        'id': userExercise.id,
-        'user_id': userExercise.userId,
-        'exercise_id': userExercise.exerciseId,
-        'date': userExercise.date.toIso8601String(),
-        'time': userExercise.time,
-        'weight': userExercise.weight,
-        'repetitions': userExercise.repetitions,
-        'status': 1,
-        'created_at': userExercise.createdAt.toIso8601String(),
-        'updated_at': userExercise.updatedAt.toIso8601String(),
-      },
-    );
-    return userExercise.id;
+    try {
+      final db = await _dbHelper.database;
+      await db.insert(
+        'user_exercise',
+        {
+          'id': userExercise.id,
+          'user_id': userExercise.userId,
+          'exercise_id': userExercise.exerciseId,
+          'date': userExercise.date.toIso8601String(),
+          'time': userExercise.time,
+          'weight': userExercise.weight,
+          'repetitions': userExercise.repetitions,
+          'status': 1,
+          'created_at': userExercise.createdAt.toIso8601String(),
+          'updated_at': userExercise.updatedAt.toIso8601String(),
+        },
+      );
+      await LoggingService.instance.logSuccess(
+        userName: 'Sistema',
+        description: 'Ejercicio de usuario creado: ${userExercise.exerciseId} - ${userExercise.weight}kg x ${userExercise.repetitions}',
+        fileName: 'user_exercise_repository_impl.dart',
+        function: 'create',
+      );
+      return userExercise.id;
+    } catch (e) {
+      await LoggingService.instance.logError(
+        userName: 'Sistema',
+        description: 'Error al crear ejercicio de usuario: $e',
+        fileName: 'user_exercise_repository_impl.dart',
+        function: 'create',
+      );
+      rethrow;
+    }
   }
 
   @override
@@ -92,33 +109,69 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
 
   @override
   Future<bool> update(UserExercise userExercise) async {
-    final db = await _dbHelper.database;
-    final count = await db.update(
-      'user_exercise',
-      {
-        'user_id': userExercise.userId,
-        'exercise_id': userExercise.exerciseId,
-        'date': userExercise.date.toIso8601String(),
-        'time': userExercise.time,
-        'weight': userExercise.weight,
-        'repetitions': userExercise.repetitions,
-        'updated_at': userExercise.updatedAt.toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [userExercise.id],
-    );
-    return count > 0;
+    try {
+      final db = await _dbHelper.database;
+      final count = await db.update(
+        'user_exercise',
+        {
+          'user_id': userExercise.userId,
+          'exercise_id': userExercise.exerciseId,
+          'date': userExercise.date.toIso8601String(),
+          'time': userExercise.time,
+          'weight': userExercise.weight,
+          'repetitions': userExercise.repetitions,
+          'updated_at': userExercise.updatedAt.toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [userExercise.id],
+      );
+      if (count > 0) {
+        await LoggingService.instance.logSuccess(
+          userName: 'Sistema',
+          description: 'Ejercicio de usuario actualizado: ${userExercise.id}',
+          fileName: 'user_exercise_repository_impl.dart',
+          function: 'update',
+        );
+      }
+      return count > 0;
+    } catch (e) {
+      await LoggingService.instance.logError(
+        userName: 'Sistema',
+        description: 'Error al actualizar ejercicio de usuario: $e',
+        fileName: 'user_exercise_repository_impl.dart',
+        function: 'update',
+      );
+      rethrow;
+    }
   }
 
   @override
   Future<bool> delete(String id) async {
-    final db = await _dbHelper.database;
-    final count = await db.delete(
-      'user_exercise',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    return count > 0;
+    try {
+      final db = await _dbHelper.database;
+      final count = await db.delete(
+        'user_exercise',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count > 0) {
+        await LoggingService.instance.logInfo(
+          userName: 'Sistema',
+          description: 'Ejercicio de usuario eliminado con id: $id',
+          fileName: 'user_exercise_repository_impl.dart',
+          function: 'delete',
+        );
+      }
+      return count > 0;
+    } catch (e) {
+      await LoggingService.instance.logError(
+        userName: 'Sistema',
+        description: 'Error al eliminar ejercicio de usuario: $e',
+        fileName: 'user_exercise_repository_impl.dart',
+        function: 'delete',
+      );
+      rethrow;
+    }
   }
 
   UserExercise _mapToUserExercise(Map<String, dynamic> map) {
