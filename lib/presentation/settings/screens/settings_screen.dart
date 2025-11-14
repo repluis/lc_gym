@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../../../domain/entities/user.dart';
 import '../../../domain/entities/rest_time.dart';
 import '../../../application/usecases/get_first_user_usecase.dart';
@@ -7,8 +6,8 @@ import '../../../application/usecases/update_user_usecase.dart';
 import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../../application/usecases/update_rest_time_usecase.dart';
 import '../../../application/usecases/get_theme_config_usecase.dart';
-import '../../../application/usecases/save_theme_config_usecase.dart';
-import '../../theme/services/theme_service.dart';
+import '../../../application/usecases/save_theme_by_name_usecase.dart';
+import '../../theme/models/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
   final GetFirstUserUseCase getFirstUserUseCase;
@@ -16,7 +15,7 @@ class SettingsScreen extends StatefulWidget {
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
   final UpdateRestTimeUseCase updateRestTimeUseCase;
   final GetThemeConfigUseCase getThemeConfigUseCase;
-  final SaveThemeConfigUseCase saveThemeConfigUseCase;
+  final SaveThemeByNameUseCase saveThemeByNameUseCase;
   final VoidCallback onThemeChanged;
   final VoidCallback onUserChanged;
 
@@ -27,7 +26,7 @@ class SettingsScreen extends StatefulWidget {
     required this.getRestTimeByNameUseCase,
     required this.updateRestTimeUseCase,
     required this.getThemeConfigUseCase,
-    required this.saveThemeConfigUseCase,
+    required this.saveThemeByNameUseCase,
     required this.onThemeChanged,
     required this.onUserChanged,
   });
@@ -51,15 +50,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _restMinutesController = TextEditingController();
   final _restSecondsController = TextEditingController();
 
-  // Colores
-  Color _primaryColor = Colors.black87;
-  Color _secondaryColor = Colors.grey;
-  Color _buttonColor = Colors.blue;
-  Color _textColor = Colors.black;
-  Color _iconColor = Colors.black;
-  Color _backgroundColor = Colors.white;
-  Color _surfaceColor = Colors.grey.shade100;
-  Color _errorColor = Colors.red;
+  // Tema seleccionado
+  AppThemeName? _selectedTheme;
 
   @override
   void initState() {
@@ -104,18 +96,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         });
       }
 
-      // Cargar configuración de colores
+      // Cargar configuración de tema
       final themeConfig = await widget.getThemeConfigUseCase.execute();
-      if (themeConfig != null) {
+      if (themeConfig != null && themeConfig.themeName != null) {
         setState(() {
-          _primaryColor = ThemeService.intToColor(themeConfig.primaryColor);
-          _secondaryColor = ThemeService.intToColor(themeConfig.secondaryColor);
-          _buttonColor = ThemeService.intToColor(themeConfig.buttonColor);
-          _textColor = ThemeService.intToColor(themeConfig.textColor);
-          _iconColor = ThemeService.intToColor(themeConfig.iconColor);
-          _backgroundColor = ThemeService.intToColor(themeConfig.backgroundColor);
-          _surfaceColor = ThemeService.intToColor(themeConfig.surfaceColor);
-          _errorColor = ThemeService.intToColor(themeConfig.errorColor);
+          _selectedTheme = AppTheme.getThemeNameFromString(themeConfig.themeName);
+        });
+      } else {
+        // Si no hay tema seleccionado, usar el primero por defecto
+        setState(() {
+          _selectedTheme = AppThemeName.gymDay;
         });
       }
     } catch (e) {
@@ -170,18 +160,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await widget.updateRestTimeUseCase.execute(updatedRestTime);
       }
 
-      // Guardar colores
-      await widget.saveThemeConfigUseCase.execute(
-        primaryColor: ThemeService.colorToInt(_primaryColor),
-        secondaryColor: ThemeService.colorToInt(_secondaryColor),
-        buttonColor: ThemeService.colorToInt(_buttonColor),
-        textColor: ThemeService.colorToInt(_textColor),
-        iconColor: ThemeService.colorToInt(_iconColor),
-        backgroundColor: ThemeService.colorToInt(_backgroundColor),
-        surfaceColor: ThemeService.colorToInt(_surfaceColor),
-        errorColor: ThemeService.colorToInt(_errorColor),
-      );
-      widget.onThemeChanged();
+      // Guardar tema seleccionado
+      if (_selectedTheme != null) {
+        await widget.saveThemeByNameUseCase.execute(themeName: _selectedTheme!);
+        widget.onThemeChanged();
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -210,52 +193,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _showColorPicker(String title, Color currentColor, Function(Color) onColorChanged) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: currentColor,
-            onColorChanged: onColorChanged,
-            pickerAreaHeightPercent: 0.8,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildColorSelector(
-    String label,
-    Color color,
-    Function(Color) onColorChanged,
-  ) {
+  Widget _buildThemeSelector() {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: ListTile(
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.grey.shade300),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Text(
+              'Tema de la Aplicación',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           ),
-        ),
-        title: Text(label),
-        subtitle: Text(
-          '#${color.value.toRadixString(16).substring(2).toUpperCase()}',
-          style: TextStyle(color: Colors.grey.shade600),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios),
-        onTap: () => _showColorPicker(label, color, onColorChanged),
+          ...AppTheme.themes.map((theme) {
+            final isSelected = _selectedTheme == theme.name;
+            return InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedTheme = theme.name;
+                });
+              },
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.primaryContainer
+                      : Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.outline.withOpacity(0.3),
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      theme.emoji,
+                      style: const TextStyle(fontSize: 32),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            theme.displayName,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                                  : Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            theme.description,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.onPrimaryContainer.withOpacity(0.7)
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isSelected)
+                      Icon(
+                        Icons.check_circle,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -379,54 +397,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
 
-            // Sección: Colores
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Colores de la Aplicación',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            _buildColorSelector(
-              'Color Primario',
-              _primaryColor,
-              (color) => setState(() => _primaryColor = color),
-            ),
-            _buildColorSelector(
-              'Color Secundario',
-              _secondaryColor,
-              (color) => setState(() => _secondaryColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Botones',
-              _buttonColor,
-              (color) => setState(() => _buttonColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Texto',
-              _textColor,
-              (color) => setState(() => _textColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Iconos',
-              _iconColor,
-              (color) => setState(() => _iconColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Fondo',
-              _backgroundColor,
-              (color) => setState(() => _backgroundColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Superficie',
-              _surfaceColor,
-              (color) => setState(() => _surfaceColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Error',
-              _errorColor,
-              (color) => setState(() => _errorColor = color),
-            ),
+            // Sección: Tema
+            _buildThemeSelector(),
 
             const SizedBox(height: 32),
             Padding(

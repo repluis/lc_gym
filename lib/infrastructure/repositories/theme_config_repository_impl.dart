@@ -36,6 +36,7 @@ class ThemeConfigRepositoryImpl implements ThemeConfigRepository {
         'theme_config',
         {
           'id': themeConfig.id,
+          'theme_name': themeConfig.themeName,
           'primary_color': themeConfig.primaryColor,
           'secondary_color': themeConfig.secondaryColor,
           'button_color': themeConfig.buttonColor,
@@ -58,6 +59,7 @@ class ThemeConfigRepositoryImpl implements ThemeConfigRepository {
     final count = await db.update(
       'theme_config',
       {
+        'theme_name': themeConfig.themeName,
         'primary_color': themeConfig.primaryColor,
         'secondary_color': themeConfig.secondaryColor,
         'button_color': themeConfig.buttonColor,
@@ -77,6 +79,7 @@ class ThemeConfigRepositoryImpl implements ThemeConfigRepository {
   ThemeConfig _mapToThemeConfig(Map<String, dynamic> map) {
     return ThemeConfig(
       id: map['id'] as String,
+      themeName: map['theme_name'] as String?,
       primaryColor: map['primary_color'] as int,
       secondaryColor: map['secondary_color'] as int,
       buttonColor: map['button_color'] as int,

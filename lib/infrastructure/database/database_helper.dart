@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     final db = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -503,6 +503,14 @@ class DatabaseHelper {
           updated_at TEXT NOT NULL
         )
       ''');
+    }
+    if (oldVersion < 10) {
+      // Agregar columna theme_name a theme_config
+      try {
+        await db.execute('ALTER TABLE theme_config ADD COLUMN theme_name TEXT');
+      } catch (e) {
+        // La columna ya existe o hay un error, continuar
+      }
     }
   }
 

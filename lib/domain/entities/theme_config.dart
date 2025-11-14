@@ -1,6 +1,7 @@
 /// Configuración de colores del tema de la aplicación
 class ThemeConfig {
   final String id;
+  final String? themeName; // Nombre del tema predefinido (opcional)
   final int primaryColor; // Color primario (ARGB)
   final int secondaryColor; // Color secundario (ARGB)
   final int buttonColor; // Color de botones (ARGB)
@@ -14,6 +15,7 @@ class ThemeConfig {
 
   ThemeConfig({
     required this.id,
+    this.themeName,
     required this.primaryColor,
     required this.secondaryColor,
     required this.buttonColor,
@@ -38,6 +40,7 @@ class ThemeConfig {
 
   ThemeConfig copyWith({
     String? id,
+    String? themeName,
     int? primaryColor,
     int? secondaryColor,
     int? buttonColor,
@@ -51,6 +54,7 @@ class ThemeConfig {
   }) {
     return ThemeConfig(
       id: id ?? this.id,
+      themeName: themeName ?? this.themeName,
       primaryColor: primaryColor ?? this.primaryColor,
       secondaryColor: secondaryColor ?? this.secondaryColor,
       buttonColor: buttonColor ?? this.buttonColor,

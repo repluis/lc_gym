@@ -35,7 +35,7 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final ThemeConfigRepositoryImpl _themeRepository = ThemeConfigRepositoryImpl();
   late final GetThemeConfigUseCase _getThemeConfigUseCase;
   late final ThemeService _themeService;
@@ -47,13 +47,29 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _getThemeConfigUseCase = GetThemeConfigUseCase(_themeRepository);
     _themeService = ThemeService(_getThemeConfigUseCase);
     _loadTheme();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    // Recargar el tema cuando cambie el modo del sistema
+    _loadTheme();
+  }
+
   Future<void> _loadTheme() async {
-    final theme = await _themeService.getThemeData();
+    // Detectar el modo del sistema actual
+    final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final theme = await _themeService.getThemeData(brightness);
     if (mounted) {
       setState(() {
         _themeData = theme;
@@ -70,6 +86,8 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       title: 'Gym Rep',
       theme: _themeData,
+      darkTheme: _themeData, // Usar el mismo tema que se carga dinámicamente
+      themeMode: ThemeMode.system, // Seguir el modo del sistema
       home: AuthWrapper(onThemeChanged: _onThemeChanged),
     );
   }

@@ -11,7 +11,7 @@ import '../../application/usecases/update_user_usecase.dart';
 import '../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../application/usecases/update_rest_time_usecase.dart';
 import '../../application/usecases/get_theme_config_usecase.dart';
-import '../../application/usecases/save_theme_config_usecase.dart';
+import '../../application/usecases/save_theme_by_name_usecase.dart';
 import '../../application/usecases/get_today_scheduled_exercises_usecase.dart';
 import '../../application/usecases/get_all_exercises_usecase.dart';
 import '../../application/usecases/add_exercise_to_schedule_usecase.dart';
@@ -66,7 +66,7 @@ class _MainScreenState extends State<MainScreen> {
   late final GetRestTimeByNameUseCase _getRestTimeByNameUseCase;
   late final UpdateRestTimeUseCase _updateRestTimeUseCase;
   late final GetThemeConfigUseCase _getThemeConfigUseCase;
-  late final SaveThemeConfigUseCase _saveThemeConfigUseCase;
+  late final SaveThemeByNameUseCase _saveThemeByNameUseCase;
   late final GetTodayScheduledExercisesUseCase _getTodayScheduledExercisesUseCase;
   late final GetAllExercisesUseCase _getAllExercisesUseCase;
   late final AddExerciseToScheduleUseCase _addExerciseToScheduleUseCase;
@@ -94,7 +94,7 @@ class _MainScreenState extends State<MainScreen> {
     _getRestTimeByNameUseCase = GetRestTimeByNameUseCase(_restTimeRepository);
     _updateRestTimeUseCase = UpdateRestTimeUseCase(_restTimeRepository);
     _getThemeConfigUseCase = GetThemeConfigUseCase(_themeRepository);
-    _saveThemeConfigUseCase = SaveThemeConfigUseCase(_themeRepository);
+    _saveThemeByNameUseCase = SaveThemeByNameUseCase(_themeRepository);
     _getTodayScheduledExercisesUseCase = GetTodayScheduledExercisesUseCase(
       _exerciseScheduleRepository,
       _exerciseRepository,
@@ -152,7 +152,7 @@ class _MainScreenState extends State<MainScreen> {
                     getRestTimeByNameUseCase: _getRestTimeByNameUseCase,
                     updateRestTimeUseCase: _updateRestTimeUseCase,
                     getThemeConfigUseCase: _getThemeConfigUseCase,
-                    saveThemeConfigUseCase: _saveThemeConfigUseCase,
+                    saveThemeByNameUseCase: _saveThemeByNameUseCase,
                     onThemeChanged: widget.onThemeChanged,
                     onUserChanged: () {
                       _loadUser();
