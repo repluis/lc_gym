@@ -1,43 +1,29 @@
 import 'package:flutter/material.dart';
-import '../../../domain/entities/exercise.dart';
-import '../../../domain/entities/user.dart';
-import '../../../application/usecases/create_user_exercise_usecase.dart';
-import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
-import '../../../application/usecases/count_today_series_usecase.dart';
-import '../../../application/usecases/update_exercise_usecase.dart';
 import '../../../application/usecases/delete_exercise_usecase.dart';
-import '../../../application/usecases/get_today_series_usecase.dart';
 import '../../../application/usecases/get_all_exercises_usecase.dart';
 import '../../../application/usecases/get_deleted_exercises_usecase.dart';
 import '../../../application/usecases/restore_exercise_usecase.dart';
-import '../../../domain/entities/user_exercise.dart';
-import 'rest_timer_screen.dart';
+import '../../../application/usecases/update_exercise_usecase.dart';
+import '../../../domain/entities/exercise.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/date_formats.dart';
+import '../../widgets/app_snackbar.dart';
 import 'edit_exercise_screen.dart';
 
+/// Mis ejercicios: listar, editar, eliminar y restaurar eliminados.
 class ExerciseListScreen extends StatefulWidget {
-  final List<Exercise> exercises;
-  final User currentUser;
-  final VoidCallback onRefresh;
-  final CreateUserExerciseUseCase createUserExerciseUseCase;
-  final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
-  final CountTodaySeriesUseCase countTodaySeriesUseCase;
+  final GetAllExercisesUseCase getAllExercisesUseCase;
   final UpdateExerciseUseCase updateExerciseUseCase;
   final DeleteExerciseUseCase deleteExerciseUseCase;
-  final GetAllExercisesUseCase getAllExercisesUseCase;
   final GetDeletedExercisesUseCase getDeletedExercisesUseCase;
   final RestoreExerciseUseCase restoreExerciseUseCase;
 
   const ExerciseListScreen({
     super.key,
-    required this.exercises,
-    required this.currentUser,
-    required this.onRefresh,
-    required this.createUserExerciseUseCase,
-    required this.getRestTimeByNameUseCase,
-    required this.countTodaySeriesUseCase,
+    required this.getAllExercisesUseCase,
     required this.updateExerciseUseCase,
     required this.deleteExerciseUseCase,
-    required this.getAllExercisesUseCase,
     required this.getDeletedExercisesUseCase,
     required this.restoreExerciseUseCase,
   });
@@ -48,119 +34,280 @@ class ExerciseListScreen extends StatefulWidget {
 
 class _ExerciseListScreenState extends State<ExerciseListScreen> {
   List<Exercise> _exercises = [];
-  bool _isLoading = false;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _exercises = widget.exercises;
+    _loadExercises();
   }
 
   Future<void> _loadExercises() async {
-    setState(() {
-      _isLoading = true;
-    });
     try {
       final exercises = await widget.getAllExercisesUseCase.execute();
-      if (mounted) {
-        setState(() {
-          _exercises = exercises;
-          _isLoading = false;
-        });
+      if (mounted) setState(() => _exercises = exercises);
+    } catch (e) {
+      debugPrint('Error al cargar ejercicios: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudieron cargar los ejercicios');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _openEdit(Exercise exercise) async {
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditExerciseScreen(
+          exercise: exercise,
+          updateExerciseUseCase: widget.updateExerciseUseCase,
+        ),
+      ),
+    );
+    if (updated == true) await _loadExercises();
+  }
+
+  Future<void> _confirmDelete(Exercise exercise) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('¿Eliminar ejercicio?'),
+        content: Text(
+          '"${exercise.name}" pasará a Eliminados. Podrás restaurarlo cuando quieras.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.colors.error,
+              foregroundColor: context.colors.onStatus,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      final success = await widget.deleteExerciseUseCase.execute(exercise.id);
+      if (!mounted) return;
+      if (success) {
+        AppSnackBar.info(context, '"${exercise.name}" eliminado');
+        await _loadExercises();
+      } else {
+        AppSnackBar.error(context, 'No se pudo eliminar el ejercicio');
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      debugPrint('Error al eliminar ejercicio: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudo eliminar el ejercicio');
     }
   }
 
   Future<void> _showDeletedExercises() async {
-    // Cargar ejercicios eliminados
-    final deletedExercises = await widget.getDeletedExercisesUseCase.execute();
-
-    if (!mounted) return;
-
-    // Mostrar diálogo con la lista de ejercicios eliminados
-    await showDialog(
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.delete_outline, color: Colors.red),
-            SizedBox(width: 8),
-            Text('Ejercicios Eliminados'),
-          ],
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _DeletedExercisesSheet(
+        getDeletedExercisesUseCase: widget.getDeletedExercisesUseCase,
+        restoreExerciseUseCase: widget.restoreExerciseUseCase,
+      ),
+    );
+    await _loadExercises();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Mis ejercicios'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.restore_from_trash_outlined),
+            onPressed: _showDeletedExercises,
+            tooltip: 'Ejercicios eliminados',
+          ),
+        ],
+      ),
+      body: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+
+    if (_exercises.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Text(
+            'No hay ejercicios todavía.\nCrea uno con el botón + del inicio.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.colors.textSecondary),
+          ),
         ),
-        content: deletedExercises.isEmpty
-            ? const SizedBox(
-                width: double.maxFinite,
-                child: Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: Text(
-                    'No hay ejercicios eliminados',
-                    textAlign: TextAlign.center,
-                  ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(AppSpacing.screen),
+      itemCount: _exercises.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.m),
+      itemBuilder: (context, index) {
+        final exercise = _exercises[index];
+        return Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.only(left: AppSpacing.l, right: AppSpacing.xs),
+            title: Text(
+              exercise.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text('${_repsText(exercise)}\n${_weightText(exercise)}'),
+            isThreeLine: true,
+            onTap: () => _openEdit(exercise),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _openEdit(exercise),
+                  tooltip: 'Editar',
+                ),
+                IconButton(
+                  icon: Icon(Icons.delete_outline, color: context.colors.error),
+                  onPressed: () => _confirmDelete(exercise),
+                  tooltip: 'Eliminar',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _repsText(Exercise e) => e.minRepetitions != null && e.maxRepetitions != null
+      ? 'Reps: ${e.minRepetitions}–${e.maxRepetitions}'
+      : 'Reps: sin registros';
+
+  String _weightText(Exercise e) {
+    if (e.initialWeight != null && e.maxWeight != null) {
+      return 'Peso: ${e.initialWeight} kg → ${e.maxWeight} kg';
+    }
+    if (e.maxWeight != null) return 'Peso máximo: ${e.maxWeight} kg';
+    if (e.initialWeight != null) return 'Peso inicial: ${e.initialWeight} kg';
+    return 'Peso: sin registros';
+  }
+}
+
+/// Hoja inferior con los ejercicios eliminados y el botón Restaurar.
+class _DeletedExercisesSheet extends StatefulWidget {
+  final GetDeletedExercisesUseCase getDeletedExercisesUseCase;
+  final RestoreExerciseUseCase restoreExerciseUseCase;
+
+  const _DeletedExercisesSheet({
+    required this.getDeletedExercisesUseCase,
+    required this.restoreExerciseUseCase,
+  });
+
+  @override
+  State<_DeletedExercisesSheet> createState() => _DeletedExercisesSheetState();
+}
+
+class _DeletedExercisesSheetState extends State<_DeletedExercisesSheet> {
+  List<Exercise> _deleted = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final deleted = await widget.getDeletedExercisesUseCase.execute();
+    if (mounted) {
+      setState(() {
+        _deleted = deleted;
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _restore(Exercise exercise) async {
+    final success = await widget.restoreExerciseUseCase.execute(exercise.id);
+    if (!mounted) return;
+    if (success) {
+      AppSnackBar.success(context, '"${exercise.name}" restaurado');
+      await _load();
+    } else {
+      AppSnackBar.error(context, 'No se pudo restaurar el ejercicio');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+              child: Text(
+                'Ejercicios eliminados',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.m),
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.xl),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_deleted.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Text(
+                  'No hay ejercicios eliminados',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.colors.textSecondary),
                 ),
               )
-            : SizedBox(
-                width: double.maxFinite,
-                child: ListView.builder(
+            else
+              Flexible(
+                child: ListView.separated(
                   shrinkWrap: true,
-                  itemCount: deletedExercises.length,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    0,
+                    AppSpacing.screen,
+                    AppSpacing.l,
+                  ),
+                  itemCount: _deleted.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s),
                   itemBuilder: (context, index) {
-                    final exercise = deletedExercises[index];
+                    final exercise = _deleted[index];
                     return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      color: Colors.grey[100],
                       child: ListTile(
-                        leading: const Icon(Icons.fitness_center, color: Colors.grey),
-                        title: Text(
-                          exercise.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey,
-                          ),
-                        ),
+                        title: Text(exercise.name),
                         subtitle: Text(
-                          'Eliminado: ${_formatDate(exercise.updatedAt)}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          'Eliminado el ${DateFormats.shortDate(exercise.updatedAt)}',
                         ),
-                        trailing: ElevatedButton.icon(
-                          onPressed: () async {
-                            final success = await widget.restoreExerciseUseCase.execute(exercise.id);
-                            if (mounted) {
-                              if (success) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Ejercicio "${exercise.name}" restaurado'),
-                                    backgroundColor: Colors.green,
-                                  ),
-                                );
-                                // Recargar la lista de ejercicios activos
-                                await _loadExercises();
-                                // Cerrar el diálogo y recargar
-                                Navigator.of(context).pop();
-                                // Mostrar el diálogo nuevamente con la lista actualizada
-                                _showDeletedExercises();
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Error al restaurar el ejercicio'),
-                                    backgroundColor: Colors.red,
-                                  ),
-                                );
-                              }
-                            }
-                          },
+                        trailing: OutlinedButton.icon(
+                          onPressed: () => _restore(exercise),
                           icon: const Icon(Icons.restore, size: 18),
                           label: const Text('Restaurar'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
                           ),
                         ),
                       ),
@@ -168,670 +315,9 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
                   },
                 ),
               ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
-  }
-
-  Future<void> _showDeleteConfirmation(BuildContext context, Exercise exercise) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirmar eliminación'),
-        content: Text('¿Estás seguro que quieres eliminar el ejercicio "${exercise.name}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-            ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      try {
-        final success = await widget.deleteExerciseUseCase.execute(exercise.id);
-        if (mounted) {
-          if (success) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Ejercicio eliminado exitosamente'),
-                backgroundColor: Colors.green,
-              ),
-            );
-            // Recargar la lista de ejercicios
-            await _loadExercises();
-            widget.onRefresh();
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Error al eliminar el ejercicio'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error al eliminar: $e'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('Ejercicios'),
-          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+          ],
         ),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_exercises.isEmpty) {
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('Ejercicios'),
-          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        ),
-        body: const Center(
-          child: Text('No hay ejercicios disponibles.\nCrea uno nuevo!'),
-        ),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Selecciona un Ejercicio'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _showDeletedExercises,
-            tooltip: 'Ver ejercicios eliminados',
-          ),
-        ],
-      ),
-      body: ListView.builder(
-        itemCount: _exercises.length,
-        itemBuilder: (context, index) {
-          final exercise = _exercises[index];
-          return Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: ListTile(
-              leading: const Icon(Icons.fitness_center, size: 32),
-              title: Text(
-                exercise.name,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    exercise.minRepetitions != null && exercise.maxRepetitions != null
-                        ? 'Reps: ${exercise.minRepetitions}-${exercise.maxRepetitions}'
-                        : 'Reps: No definido',
-                  ),
-                  Text(
-                    exercise.initialWeight != null && exercise.maxWeight != null
-                        ? 'Peso: ${exercise.initialWeight}kg - ${exercise.maxWeight}kg'
-                        : exercise.initialWeight != null
-                            ? 'Peso inicial: ${exercise.initialWeight}kg'
-                            : exercise.maxWeight != null
-                                ? 'Peso máximo: ${exercise.maxWeight}kg'
-                                : 'Peso: No definido',
-                  ),
-                ],
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => _showDeleteConfirmation(context, exercise),
-                    tooltip: 'Eliminar ejercicio',
-                  ),
-                  const Icon(Icons.edit),
-                ],
-              ),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => EditExerciseScreen(
-                      exercise: exercise,
-                      updateExerciseUseCase: widget.updateExerciseUseCase,
-                      onExerciseUpdated: () {
-                        _loadExercises();
-                        widget.onRefresh();
-                      },
-                    ),
-                  ),
-                );
-              },
-            ),
-          );
-        },
       ),
     );
   }
 }
-
-// Pantalla de entrenamiento con cronómetro
-class ExerciseWorkoutScreen extends StatefulWidget {
-  final Exercise exercise;
-  final User currentUser;
-  final CreateUserExerciseUseCase createUserExerciseUseCase;
-  final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
-  final CountTodaySeriesUseCase countTodaySeriesUseCase;
-  final GetTodaySeriesUseCase getTodaySeriesUseCase;
-
-  const ExerciseWorkoutScreen({
-    super.key,
-    required this.exercise,
-    required this.currentUser,
-    required this.createUserExerciseUseCase,
-    required this.getRestTimeByNameUseCase,
-    required this.countTodaySeriesUseCase,
-    required this.getTodaySeriesUseCase,
-  });
-
-  @override
-  State<ExerciseWorkoutScreen> createState() => _ExerciseWorkoutScreenState();
-}
-
-class _ExerciseWorkoutScreenState extends State<ExerciseWorkoutScreen> {
-  int _seconds = 0;
-  bool _isRunning = false;
-  double _weight = 0.0;
-  int? _repetitions;
-  int _currentSeries = 0;
-  bool _isLoadingSeries = true;
-  List<UserExercise> _todaySeries = [];
-  bool _isLoadingTodaySeries = false;
-  final _weightController = TextEditingController();
-  final _repetitionsController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _weight = widget.exercise.initialWeight ?? 0.0;
-    _weightController.text = _weight > 0 ? _weight.toString() : '';
-    _loadSeriesCount();
-    _loadTodaySeries();
-  }
-
-  Future<void> _loadSeriesCount() async {
-    final count = await widget.countTodaySeriesUseCase.execute(
-      widget.currentUser.id,
-      widget.exercise.id,
-    );
-    if (mounted) {
-      setState(() {
-        _currentSeries = count;
-        _isLoadingSeries = false;
-      });
-    }
-  }
-
-  Future<void> _loadTodaySeries() async {
-    setState(() {
-      _isLoadingTodaySeries = true;
-    });
-    try {
-      final series = await widget.getTodaySeriesUseCase.execute(
-        widget.currentUser.id,
-        widget.exercise.id,
-      );
-      if (mounted) {
-        setState(() {
-          _todaySeries = series;
-          _isLoadingTodaySeries = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingTodaySeries = false;
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _weightController.dispose();
-    _repetitionsController.dispose();
-    super.dispose();
-  }
-
-  void _startTimer() {
-    // Validar que el peso sea mayor a 0
-    final weightValue = double.tryParse(_weightController.text) ?? 0.0;
-    if (weightValue <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Por favor ingresa un peso válido antes de iniciar'),
-          backgroundColor: Colors.orange,
-          duration: Duration(seconds: 2),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isRunning = true;
-      _seconds = 0;
-      _weight = weightValue;
-    });
-    _runTimer();
-  }
-
-  void _runTimer() {
-    Future.delayed(const Duration(seconds: 1), () {
-      if (mounted && _isRunning) {
-        setState(() {
-          _seconds++;
-        });
-        _runTimer();
-      }
-    });
-  }
-
-  void _stopTimer() {
-    setState(() {
-      _isRunning = false;
-    });
-    _showRepetitionsDialog();
-  }
-
-  String _formatTime(int seconds) {
-    final hours = seconds ~/ 3600;
-    final minutes = (seconds % 3600) ~/ 60;
-    final secs = seconds % 60;
-    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
-  }
-
-  void _showRepetitionsDialog() async {
-    final result = await showDialog<int>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Ingresa las Repeticiones'),
-        content: TextField(
-          controller: _repetitionsController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Número de repeticiones',
-            hintText: 'Ej: 10',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop(null);
-            },
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final reps = int.tryParse(_repetitionsController.text);
-              if (reps != null && reps > 0) {
-                Navigator.of(context).pop(reps);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Ingresa un número válido de repeticiones'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && result > 0) {
-      setState(() {
-        _repetitions = result;
-      });
-      await _saveWorkout();
-      // Mostrar cronómetro de descanso automáticamente
-      await _showRestTimer();
-    }
-  }
-
-  Future<void> _showRestTimer() async {
-    final restTime = await widget.getRestTimeByNameUseCase.execute('descanso entre series');
-    
-    if (restTime != null && mounted) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => RestTimerScreen(
-            restTime: restTime,
-            onTimerComplete: () {
-              Navigator.of(context).pop();
-              _resetForNextSet();
-            },
-            onContinueExercise: () {
-              Navigator.of(context).pop();
-              _resetForNextSet();
-            },
-          ),
-        ),
-      );
-    } else {
-      // Si no hay tiempo de descanso configurado, solo resetear
-      _resetForNextSet();
-    }
-  }
-
-  void _resetForNextSet() {
-    setState(() {
-      _seconds = 0;
-      _isRunning = false;
-      _repetitions = null;
-      _weightController.text = _weight > 0 ? _weight.toString() : '';
-      _repetitionsController.clear();
-    });
-    // Recargar el contador de series después de guardar
-    _loadSeriesCount();
-    _loadTodaySeries();
-  }
-
-  Future<void> _saveWorkout() async {
-    if (_repetitions == null || _weight <= 0) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Completa todos los datos antes de guardar'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-      return;
-    }
-
-    try {
-      final now = DateTime.now();
-      final timeString = _formatTime(_seconds);
-      final date = DateTime(now.year, now.month, now.day);
-
-      await widget.createUserExerciseUseCase.execute(
-        userId: widget.currentUser.id,
-        exerciseId: widget.exercise.id,
-        date: date,
-        time: timeString,
-        weight: _weight,
-        repetitions: _repetitions!,
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Serie guardada exitosamente'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 1),
-          ),
-        );
-        // Recargar las series del día
-        _loadTodaySeries();
-        // No cerrar la pantalla, solo guardar y mostrar el cronómetro
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al guardar: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.exercise.name),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: Column(
-        children: [
-          // Parte superior fija
-          Expanded(
-            flex: 2,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                children: [
-                  // Número de serie del día
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: _isLoadingSeries
-                        ? const Center(child: CircularProgressIndicator())
-                        : Text(
-                            'Serie #${_currentSeries + 1}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                  ),
-                  const SizedBox(height: 16),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'Cronómetro',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            _formatTime(_seconds),
-                            style: const TextStyle(
-                              fontSize: 48,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  TextFormField(
-                    controller: _weightController,
-                    decoration: const InputDecoration(
-                      labelText: 'Peso (kg)',
-                      prefixIcon: Icon(Icons.scale),
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.numberWithOptions(decimal: true),
-                    enabled: !_isRunning,
-                    onChanged: (value) {
-                      _weight = double.tryParse(value) ?? 0.0;
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  if (_repetitions != null)
-                    Card(
-                      color: Colors.green.shade50,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Text(
-                          'Repeticiones: $_repetitions',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 32),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (!_isRunning)
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            final weightValue = double.tryParse(_weightController.text) ?? 0.0;
-                            if (weightValue <= 0) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Por favor ingresa un peso válido antes de iniciar'),
-                                  backgroundColor: Colors.orange,
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            } else {
-                              _startTimer();
-                            }
-                          },
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Iniciar'),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 32,
-                              vertical: 16,
-                            ),
-                          ),
-                        )
-                      else
-                        ElevatedButton.icon(
-                          onPressed: _stopTimer,
-                          icon: const Icon(Icons.stop),
-                          label: const Text('Detener'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 32,
-                              vertical: 16,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Lista de series realizadas
-          const Divider(height: 1),
-          Container(
-            height: 200,
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8.0),
-                  child: Text(
-                    'Series Realizadas Hoy',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _isLoadingTodaySeries
-                      ? const Center(child: CircularProgressIndicator())
-                      : _todaySeries.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'No hay series realizadas hoy',
-                                style: TextStyle(color: Colors.grey),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: _todaySeries.length,
-                              itemBuilder: (context, index) {
-                                final serie = _todaySeries[index];
-                                return Card(
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 0,
-                                    vertical: 4,
-                                  ),
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: Theme.of(context).colorScheme.primary,
-                                      child: Text(
-                                        '${index + 1}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                    title: Text(
-                                      'Serie ${index + 1}',
-                                      style: const TextStyle(fontSize: 14),
-                                    ),
-                                    subtitle: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Tiempo: ${serie.time}',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                        Text(
-                                          'Repeticiones: ${serie.repetitions}',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                        Text(
-                                          'Peso: ${serie.weight}kg',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-

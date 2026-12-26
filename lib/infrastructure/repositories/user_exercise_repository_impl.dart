@@ -1,28 +1,30 @@
+import 'package:sqflite/sqflite.dart';
 import '../../domain/entities/user_exercise.dart';
 import '../../domain/repositories/user_exercise_repository.dart';
+import '../../domain/value_objects/exercise_series_summary.dart';
+import '../database/database_constants.dart';
 import '../database/database_helper.dart';
+import '../database/date_keys.dart';
+
+typedef _Db = DatabaseConstants;
 
 class UserExerciseRepositoryImpl implements UserExerciseRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
+  static const String _active = '${_Db.columnStatus} = ${_Db.statusActive}';
+  static const String _userExerciseDay =
+      '${_Db.columnUserId} = ? AND ${_Db.columnExerciseId} = ? '
+      'AND ${_Db.columnDate} >= ? AND ${_Db.columnDate} < ? AND $_active';
+
   @override
   Future<String> create(UserExercise userExercise) async {
     final db = await _dbHelper.database;
-    await db.insert(
-      'user_exercise',
-      {
-        'id': userExercise.id,
-        'user_id': userExercise.userId,
-        'exercise_id': userExercise.exerciseId,
-        'date': userExercise.date.toIso8601String(),
-        'time': userExercise.time,
-        'weight': userExercise.weight,
-        'repetitions': userExercise.repetitions,
-        'status': 1,
-        'created_at': userExercise.createdAt.toIso8601String(),
-        'updated_at': userExercise.updatedAt.toIso8601String(),
-      },
-    );
+    await db.insert(_Db.tableUserExercise, {
+      _Db.columnId: userExercise.id,
+      ..._toRow(userExercise),
+      _Db.columnStatus: _Db.statusActive,
+      _Db.columnCreatedAt: userExercise.createdAt.toIso8601String(),
+    });
     return userExercise.id;
   }
 
@@ -30,81 +32,116 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
   Future<UserExercise?> getById(String id) async {
     final db = await _dbHelper.database;
     final maps = await db.query(
-      'user_exercise',
-      where: 'id = ? AND status = ?',
-      whereArgs: [id, 1],
+      _Db.tableUserExercise,
+      where: '${_Db.columnId} = ? AND $_active',
+      whereArgs: [id],
     );
-
     if (maps.isEmpty) return null;
-
     return _mapToUserExercise(maps.first);
   }
 
   @override
   Future<List<UserExercise>> getAll() async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
-      'user_exercise',
-      where: 'status = ?',
-      whereArgs: [1],
-    );
-    return maps.map((map) => _mapToUserExercise(map)).toList();
+    final maps = await db.query(_Db.tableUserExercise, where: _active);
+    return maps.map(_mapToUserExercise).toList();
   }
 
   @override
   Future<List<UserExercise>> getByUserId(String userId) async {
     final db = await _dbHelper.database;
     final maps = await db.query(
-      'user_exercise',
-      where: 'user_id = ? AND status = ?',
-      whereArgs: [userId, 1],
+      _Db.tableUserExercise,
+      where: '${_Db.columnUserId} = ? AND $_active',
+      whereArgs: [userId],
     );
-    return maps.map((map) => _mapToUserExercise(map)).toList();
+    return maps.map(_mapToUserExercise).toList();
   }
 
   @override
   Future<List<UserExercise>> getByExerciseId(String exerciseId) async {
     final db = await _dbHelper.database;
     final maps = await db.query(
-      'user_exercise',
-      where: 'exercise_id = ? AND status = ?',
-      whereArgs: [exerciseId, 1],
+      _Db.tableUserExercise,
+      where: '${_Db.columnExerciseId} = ? AND $_active',
+      whereArgs: [exerciseId],
     );
-    return maps.map((map) => _mapToUserExercise(map)).toList();
+    return maps.map(_mapToUserExercise).toList();
   }
 
   @override
-  Future<List<UserExercise>> getTodayByUserAndExercise(String userId, String exerciseId) async {
+  Future<List<UserExercise>> getByUserExerciseAndDay(
+    String userId,
+    String exerciseId,
+    DateTime day,
+  ) async {
     final db = await _dbHelper.database;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final todayStart = today.toIso8601String();
-    final todayEnd = today.add(const Duration(days: 1)).toIso8601String();
-    
+    final (start, end) = DateKeys.dayRange(day);
     final maps = await db.query(
-      'user_exercise',
-      where: 'user_id = ? AND exercise_id = ? AND date >= ? AND date < ? AND status = ?',
-      whereArgs: [userId, exerciseId, todayStart, todayEnd, 1],
-      orderBy: 'created_at ASC',
+      _Db.tableUserExercise,
+      where: _userExerciseDay,
+      whereArgs: [userId, exerciseId, start, end],
+      orderBy: '${_Db.columnCreatedAt} ASC',
     );
-    return maps.map((map) => _mapToUserExercise(map)).toList();
+    return maps.map(_mapToUserExercise).toList();
+  }
+
+  @override
+  Future<int> countByUserExerciseAndDay(
+    String userId,
+    String exerciseId,
+    DateTime day,
+  ) async {
+    final db = await _dbHelper.database;
+    final (start, end) = DateKeys.dayRange(day);
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) FROM ${_Db.tableUserExercise} WHERE $_userExerciseDay',
+      [userId, exerciseId, start, end],
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  @override
+  Future<ExerciseSeriesSummary> getSummaryByExercise(String exerciseId) async {
+    final db = await _dbHelper.database;
+    final where = '${_Db.columnExerciseId} = ? AND $_active';
+    final aggregate = await db.rawQuery(
+      'SELECT COUNT(*) AS series_count, '
+      'MAX(${_Db.columnWeight}) AS max_weight, '
+      'MIN(${_Db.columnRepetitions}) AS min_reps, '
+      'MAX(${_Db.columnRepetitions}) AS max_reps '
+      'FROM ${_Db.tableUserExercise} WHERE $where',
+      [exerciseId],
+    );
+    final row = aggregate.first;
+    final count = (row['series_count'] as num?)?.toInt() ?? 0;
+    if (count == 0) return const ExerciseSeriesSummary(seriesCount: 0);
+
+    final first = await db.query(
+      _Db.tableUserExercise,
+      columns: [_Db.columnWeight],
+      where: where,
+      whereArgs: [exerciseId],
+      orderBy: '${_Db.columnDate} ASC, ${_Db.columnCreatedAt} ASC',
+      limit: 1,
+    );
+
+    return ExerciseSeriesSummary(
+      seriesCount: count,
+      firstWeight: (first.first[_Db.columnWeight] as num).toDouble(),
+      maxWeight: (row['max_weight'] as num?)?.toDouble(),
+      minRepetitions: (row['min_reps'] as num?)?.toInt(),
+      maxRepetitions: (row['max_reps'] as num?)?.toInt(),
+    );
   }
 
   @override
   Future<bool> update(UserExercise userExercise) async {
     final db = await _dbHelper.database;
     final count = await db.update(
-      'user_exercise',
-      {
-        'user_id': userExercise.userId,
-        'exercise_id': userExercise.exerciseId,
-        'date': userExercise.date.toIso8601String(),
-        'time': userExercise.time,
-        'weight': userExercise.weight,
-        'repetitions': userExercise.repetitions,
-        'updated_at': userExercise.updatedAt.toIso8601String(),
-      },
-      where: 'id = ?',
+      _Db.tableUserExercise,
+      _toRow(userExercise),
+      where: '${_Db.columnId} = ?',
       whereArgs: [userExercise.id],
     );
     return count > 0;
@@ -113,26 +150,39 @@ class UserExerciseRepositoryImpl implements UserExerciseRepository {
   @override
   Future<bool> delete(String id) async {
     final db = await _dbHelper.database;
-    final count = await db.delete(
-      'user_exercise',
-      where: 'id = ?',
+    final count = await db.update(
+      _Db.tableUserExercise,
+      {
+        _Db.columnStatus: _Db.statusDeleted,
+        _Db.columnUpdatedAt: DateTime.now().toIso8601String(),
+      },
+      where: '${_Db.columnId} = ?',
       whereArgs: [id],
     );
     return count > 0;
   }
 
+  Map<String, Object?> _toRow(UserExercise userExercise) => {
+        _Db.columnUserId: userExercise.userId,
+        _Db.columnExerciseId: userExercise.exerciseId,
+        _Db.columnDate: userExercise.date.toIso8601String(),
+        _Db.columnTime: userExercise.time,
+        _Db.columnWeight: userExercise.weight,
+        _Db.columnRepetitions: userExercise.repetitions,
+        _Db.columnUpdatedAt: userExercise.updatedAt.toIso8601String(),
+      };
+
   UserExercise _mapToUserExercise(Map<String, dynamic> map) {
     return UserExercise(
-      id: map['id'] as String,
-      userId: map['user_id'] as String,
-      exerciseId: map['exercise_id'] as String,
-      date: DateTime.parse(map['date'] as String),
-      time: map['time'] as String,
-      weight: (map['weight'] as num).toDouble(),
-      repetitions: map['repetitions'] as int,
-      createdAt: DateTime.parse(map['created_at'] as String),
-      updatedAt: DateTime.parse(map['updated_at'] as String),
+      id: map[_Db.columnId] as String,
+      userId: map[_Db.columnUserId] as String,
+      exerciseId: map[_Db.columnExerciseId] as String,
+      date: DateTime.parse(map[_Db.columnDate] as String),
+      time: map[_Db.columnTime] as String,
+      weight: (map[_Db.columnWeight] as num).toDouble(),
+      repetitions: map[_Db.columnRepetitions] as int,
+      createdAt: DateTime.parse(map[_Db.columnCreatedAt] as String),
+      updatedAt: DateTime.parse(map[_Db.columnUpdatedAt] as String),
     );
   }
 }
-

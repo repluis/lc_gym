@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import '../../../domain/entities/exercise.dart';
 import '../../../application/usecases/update_exercise_usecase.dart';
+import '../../../domain/entities/exercise.dart';
+import '../../theme/app_spacing.dart';
+import '../../widgets/app_snackbar.dart';
 
+/// Edita nombre y meta de un ejercicio. Devuelve `true` al guardar.
 class EditExerciseScreen extends StatefulWidget {
   final Exercise exercise;
   final UpdateExerciseUseCase updateExerciseUseCase;
-  final VoidCallback onExerciseUpdated;
 
   const EditExerciseScreen({
     super.key,
     required this.exercise,
     required this.updateExerciseUseCase,
-    required this.onExerciseUpdated,
   });
 
   @override
@@ -20,18 +21,10 @@ class EditExerciseScreen extends StatefulWidget {
 
 class _EditExerciseScreenState extends State<EditExerciseScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _goalController;
+  late final _nameController = TextEditingController(text: widget.exercise.name);
+  late final _goalController =
+      TextEditingController(text: widget.exercise.goal?.toString() ?? '');
   bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.exercise.name);
-    _goalController = TextEditingController(
-      text: widget.exercise.goal != null ? widget.exercise.goal.toString() : '',
-    );
-  }
 
   @override
   void dispose() {
@@ -40,139 +33,94 @@ class _EditExerciseScreenState extends State<EditExerciseScreen> {
     super.dispose();
   }
 
+  double? _parse(String text) => double.tryParse(text.replaceAll(',', '.'));
+
   Future<void> _handleUpdate() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _isLoading = true;
-    });
-
+    setState(() => _isLoading = true);
     try {
-      final updatedExercise = widget.exercise.copyWith(
+      final goalText = _goalController.text.trim();
+      final e = widget.exercise;
+      // Se construye completo porque copyWith no permite borrar la meta (null).
+      final updated = Exercise(
+        id: e.id,
         name: _nameController.text.trim(),
-        goal: _goalController.text.isNotEmpty
-            ? double.tryParse(_goalController.text)
-            : null,
+        minRepetitions: e.minRepetitions,
+        maxRepetitions: e.maxRepetitions,
+        initialWeight: e.initialWeight,
+        maxWeight: e.maxWeight,
+        goal: goalText.isEmpty ? null : _parse(goalText),
+        status: e.status,
+        createdAt: e.createdAt,
         updatedAt: DateTime.now(),
       );
 
-      final success = await widget.updateExerciseUseCase.execute(updatedExercise);
-
-      if (mounted) {
-        if (success) {
-          Navigator.of(context).pop();
-          widget.onExerciseUpdated();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ejercicio actualizado exitosamente'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Error al actualizar el ejercicio'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
+      final success = await widget.updateExerciseUseCase.execute(updated);
+      if (!mounted) return;
+      if (success) {
+        AppSnackBar.success(context, 'Ejercicio actualizado');
+        Navigator.of(context).pop(true);
+      } else {
+        AppSnackBar.error(context, 'No se pudo actualizar el ejercicio');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al actualizar ejercicio: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al actualizar ejercicio: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudo actualizar el ejercicio');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Editar Ejercicio'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
+      appBar: AppBar(title: const Text('Editar ejercicio')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 16),
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Nombre del Ejercicio',
-                    hintText: 'Ej: Press de banca',
+                    labelText: 'Nombre del ejercicio',
                     prefixIcon: Icon(Icons.fitness_center),
-                    border: OutlineInputBorder(),
                   ),
-                  textCapitalization: TextCapitalization.words,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'El nombre es requerido';
-                    }
-                    return null;
-                  },
+                  textCapitalization: TextCapitalization.sentences,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'El nombre es requerido'
+                      : null,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.l),
                 TextFormField(
                   controller: _goalController,
                   decoration: const InputDecoration(
-                    labelText: 'Meta de Peso (kg) (Opcional)',
-                    hintText: 'Ej: 50.0',
-                    prefixIcon: Icon(Icons.flag),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Meta de peso a alcanzar',
+                    labelText: 'Meta de peso (kg)',
+                    hintText: 'Ej: 50',
+                    prefixIcon: Icon(Icons.flag_outlined),
+                    helperText: 'Opcional. Déjalo vacío para quitar la meta.',
                   ),
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      if (double.tryParse(value) == null ||
-                          double.parse(value) <= 0) {
-                        return 'Ingresa un peso válido mayor a 0';
-                      }
-                    }
-                    return null;
+                    if (value == null || value.trim().isEmpty) return null;
+                    final goal = _parse(value);
+                    return goal == null || goal <= 0 ? 'Ingresa un peso mayor a 0' : null;
                   },
                 ),
-                const SizedBox(height: 32),
-                ElevatedButton(
+                const SizedBox(height: AppSpacing.xxl),
+                FilledButton(
                   onPressed: _isLoading ? null : _handleUpdate,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
                   child: _isLoading
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text(
-                          'Guardar Cambios',
-                          style: TextStyle(fontSize: 16),
-                        ),
+                      : const Text('Guardar cambios'),
                 ),
               ],
             ),
@@ -182,4 +130,3 @@ class _EditExerciseScreenState extends State<EditExerciseScreen> {
     );
   }
 }
-

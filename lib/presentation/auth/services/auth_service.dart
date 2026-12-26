@@ -16,18 +16,14 @@ class AuthService {
     return await _checkUsersExistUseCase.execute();
   }
 
-  /// Registra un nuevo usuario con los datos requeridos
+  /// Registra el usuario local (solo nombre; apellido opcional)
   Future<String> registerUser({
     required String firstName,
-    required String lastName,
-    required String email,
-    required String password,
+    String lastName = '',
   }) async {
     return await _createUserUseCase.execute(
       firstName: firstName,
       lastName: lastName,
-      email: email,
-      password: password,
     );
   }
 }

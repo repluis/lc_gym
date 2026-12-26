@@ -1,164 +1,148 @@
 import 'package:flutter/material.dart';
-import '../../../domain/entities/exercise.dart';
-import '../../../application/usecases/get_all_exercises_usecase.dart';
 import '../../../application/usecases/add_exercise_to_schedule_usecase.dart';
+import '../../../application/usecases/get_all_exercises_usecase.dart';
+import '../../../application/usecases/get_scheduled_exercise_ids_usecase.dart';
 import '../../../application/usecases/remove_exercise_from_schedule_usecase.dart';
-import '../../../application/usecases/check_exercise_in_schedule_usecase.dart';
+import '../../../domain/entities/exercise.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/date_formats.dart';
+import '../../widgets/app_snackbar.dart';
 
+/// Programar ejercicios para el día de hoy.
+/// (En la Fase 1 se agrega el selector de día de la semana.)
 class AddExerciseToScheduleScreen extends StatefulWidget {
   final String userId;
   final GetAllExercisesUseCase getAllExercisesUseCase;
+  final GetScheduledExerciseIdsUseCase getScheduledExerciseIdsUseCase;
   final AddExerciseToScheduleUseCase addExerciseToScheduleUseCase;
   final RemoveExerciseFromScheduleUseCase removeExerciseFromScheduleUseCase;
-  final CheckExerciseInScheduleUseCase checkExerciseInScheduleUseCase;
 
   const AddExerciseToScheduleScreen({
     super.key,
     required this.userId,
     required this.getAllExercisesUseCase,
+    required this.getScheduledExerciseIdsUseCase,
     required this.addExerciseToScheduleUseCase,
     required this.removeExerciseFromScheduleUseCase,
-    required this.checkExerciseInScheduleUseCase,
   });
 
   @override
-  State<AddExerciseToScheduleScreen> createState() => _AddExerciseToScheduleScreenState();
+  State<AddExerciseToScheduleScreen> createState() =>
+      _AddExerciseToScheduleScreenState();
 }
 
 class _AddExerciseToScheduleScreenState extends State<AddExerciseToScheduleScreen> {
+  final int _dayOfWeek = DateTime.now().weekday;
   List<Exercise> _exercises = [];
-  Map<String, bool> _exerciseInSchedule = {};
+  Set<String> _scheduledIds = {};
   bool _isLoading = true;
-  final int _currentDayOfWeek = DateTime.now().weekday;
 
   @override
   void initState() {
     super.initState();
-    _loadExercises();
+    _load();
   }
 
-  Future<void> _loadExercises() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+  Future<void> _load() async {
     try {
-      final exercises = await widget.getAllExercisesUseCase.execute();
-      
-      // Verificar cuáles ejercicios están en el schedule de hoy
-      final Map<String, bool> inSchedule = {};
-      for (final exercise in exercises) {
-        final isInSchedule = await widget.checkExerciseInScheduleUseCase.execute(
+      // 2 consultas en total (antes era una por ejercicio).
+      final results = await Future.wait([
+        widget.getAllExercisesUseCase.execute(),
+        widget.getScheduledExerciseIdsUseCase.execute(
           userId: widget.userId,
-          exerciseId: exercise.id,
-          dayOfWeek: _currentDayOfWeek,
-        );
-        inSchedule[exercise.id] = isInSchedule;
-      }
-
-      if (mounted) {
-        setState(() {
-          _exercises = exercises;
-          _exerciseInSchedule = inSchedule;
-          _isLoading = false;
-        });
-      }
+          dayOfWeek: _dayOfWeek,
+        ),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _exercises = results[0] as List<Exercise>;
+        _scheduledIds = results[1] as Set<String>;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al cargar ejercicios: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al cargar ejercicios: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudieron cargar los ejercicios');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _toggleExerciseSchedule(Exercise exercise) async {
-    final isInSchedule = _exerciseInSchedule[exercise.id] ?? false;
-
+  Future<void> _toggle(Exercise exercise, bool schedule) async {
+    // Se actualiza la vista primero y se revierte si falla.
+    setState(() {
+      schedule ? _scheduledIds.add(exercise.id) : _scheduledIds.remove(exercise.id);
+    });
     try {
-      if (isInSchedule) {
-        // Remover del schedule
-        await widget.removeExerciseFromScheduleUseCase.execute(
-          userId: widget.userId,
-          exerciseId: exercise.id,
-          dayOfWeek: _currentDayOfWeek,
-        );
-      } else {
-        // Agregar al schedule
+      if (schedule) {
         await widget.addExerciseToScheduleUseCase.execute(
           userId: widget.userId,
           exerciseId: exercise.id,
-          dayOfWeek: _currentDayOfWeek,
+          dayOfWeek: _dayOfWeek,
         );
-      }
-
-      if (mounted) {
-        setState(() {
-          _exerciseInSchedule[exercise.id] = !isInSchedule;
-        });
+      } else {
+        await widget.removeExerciseFromScheduleUseCase.execute(
+          userId: widget.userId,
+          exerciseId: exercise.id,
+          dayOfWeek: _dayOfWeek,
+        );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al cambiar programación: $e');
+      if (!mounted) return;
+      setState(() {
+        schedule ? _scheduledIds.remove(exercise.id) : _scheduledIds.add(exercise.id);
+      });
+      AppSnackBar.error(context, 'No se pudo cambiar la programación');
     }
-  }
-
-  String _getDayName(int dayOfWeek) {
-    const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    return days[dayOfWeek - 1];
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Agregar Ejercicios - ${_getDayName(_currentDayOfWeek)}'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: Text('Programar · ${DateFormats.weekdayName(_dayOfWeek)}'),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _exercises.isEmpty
-              ? const Center(
-                  child: Text('No hay ejercicios disponibles.\nCrea uno nuevo!'),
-                )
-              : ListView.builder(
-                  itemCount: _exercises.length,
-                  itemBuilder: (context, index) {
-                    final exercise = _exercises[index];
-                    final isInSchedule = _exerciseInSchedule[exercise.id] ?? false;
+      body: _buildBody(context),
+    );
+  }
 
-                    return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: ListTile(
-                        leading: const Icon(Icons.fitness_center, size: 32),
-                        title: Text(
-                          exercise.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: exercise.maxWeight != null
-                            ? Text('Peso máximo: ${exercise.maxWeight}kg')
-                            : const Text('Peso máximo: No definido'),
-                        trailing: Switch(
-                          value: isInSchedule,
-                          onChanged: (_) => _toggleExerciseSchedule(exercise),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+
+    if (_exercises.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Text(
+            'No hay ejercicios todavía.\nCrea uno con el botón + del inicio.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.colors.textSecondary),
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(AppSpacing.screen),
+      itemCount: _exercises.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s),
+      itemBuilder: (context, index) {
+        final exercise = _exercises[index];
+        final maxWeight = exercise.maxWeight;
+        return Card(
+          child: SwitchListTile(
+            value: _scheduledIds.contains(exercise.id),
+            onChanged: (value) => _toggle(exercise, value),
+            title: Text(
+              exercise.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              maxWeight != null ? 'Peso máximo: $maxWeight kg' : 'Peso máximo: sin registros',
+            ),
+          ),
+        );
+      },
     );
   }
 }
-

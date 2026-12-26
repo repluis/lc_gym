@@ -20,6 +20,53 @@
 
 ---
 
+## 2026-12-26 — Fase 0 completada: fundaciones y correcciones
+
+**Fase:** 0 · **Tipo:** refactor / fix / feat
+
+**Hecho:**
+- **Tema:** `AppTheme.light()` / `AppTheme.dark()` construidos desde `app_colors.dart`;
+  `context.colors` para leer tokens; `AppSnackBar` (fondo neutro + ícono de estado);
+  `app_spacing.dart`. Eliminados todos los `Colors.xxx` sueltos.
+- **Apariencia:** Configuración ahora tiene Claro / Oscuro / Sistema (`ThemeController`),
+  guardado en la tabla nueva `app_setting`. Se eliminaron los 8 colores libres,
+  `ThemeService`, `ThemeConfigScreen`, la entidad/repositorio/casos de uso de `ThemeConfig`
+  y el paquete `flutter_colorpicker`. La tabla `theme_config` queda en la BD sin uso.
+- **Estructura:** `lib/app/di.dart` (`AppDependencies`, único lugar que crea repos y casos de uso),
+  `lib/app/app.dart` (MaterialApp + localización `es`), `main.dart` de 588 → 18 líneas.
+  Inicio movido a `presentation/home/`, entrenamiento y descanso a `presentation/workout/`,
+  `AuthWrapper` → `AuthGate`.
+- **Borrado lógico** en todos los repositorios (`delete()` = `status = 0`). Programar de nuevo un
+  ejercicio quitado reactiva la fila (la tabla tiene `UNIQUE`). Casos de uso de ejercicios ya no
+  dependen de `ExerciseRepositoryImpl`.
+- **Repositorios** reescritos con `DatabaseConstants`; `print` → `debugPrint`.
+- **Rendimiento:** contar/listar series del día con SQL por rango (`DateKeys`); resumen agregado
+  por ejercicio; programación del día en 2 consultas (antes N+1); índices en `user_exercise`.
+- **BD v9:** tabla `app_setting` + índices `idx_user_exercise_user_date` / `_exercise_date`.
+- **Cronómetros:** el de serie usa la hora de inicio y el de descanso la hora de fin
+  (`Timer.periodic` solo refresca la vista). El descanso vibra al terminar y se cierra solo.
+- **Series:** menú en cada serie de hoy → Editar / Eliminar, con recálculo de peso inicial,
+  máximo y reps mín/máx desde las series activas (`RecalculateExerciseStatsUseCase`).
+- **Registro:** solo nombre (apellido opcional). Email/contraseña se guardan con valores internos.
+- **Fechas:** `intl` en español (`DateFormats`).
+- **Tests:** 14 tests nuevos (series, recálculo, borrado lógico, programación, usuario, modo de
+  tema, formatos, paleta). Se borró el test del contador que fallaba.
+- `flutter analyze`: sin problemas. `flutter test`: 14/14. Probado en TECNO KJ7 (registro + inicio).
+
+**Decisiones:**
+- `app_setting` e índices se adelantaron a la v9; el catálogo de la Fase 1 será la **v10**.
+- Si se borran todas las series de un ejercicio, su peso inicial/máximo y reps vuelven a vacío.
+- El temporizador de descanso usa siempre la paleta oscura (pantalla de enfoque).
+- Pantallas raíz (`AuthGate`, `HomeScreen`) reciben `AppDependencies`; el resto, casos de uso.
+
+**Pendiente / problemas:**
+- `flutter install` **desinstala antes de instalar** (borra los datos del teléfono). Para
+  actualizar conservando datos usar `adb install -r build/app/outputs/flutter-apk/app-release.apk`.
+  Por eso la migración v8 → v9 no se probó en el teléfono (sí en instalación nueva).
+- Los ejercicios existentes no se migran de nombre/grupo (eso es Fase 1).
+
+---
+
 ## 2026-12-26 — Plan de evolución, reglas y paleta de colores
 
 **Fase:** — · **Tipo:** docs

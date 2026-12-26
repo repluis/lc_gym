@@ -1,31 +1,44 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'database_constants.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
+  /// Ruta alternativa para tests (p. ej. `inMemoryDatabasePath`).
+  static String? _pathOverride;
+
   DatabaseHelper._init();
+
+  /// Usa una base de datos nueva en la ruta dada (solo para tests).
+  @visibleForTesting
+  static Future<void> resetForTests(String path) async {
+    await _database?.close();
+    _database = null;
+    _pathOverride = path;
+  }
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDB('gym_rep_db.db');
+    _database = await _initDB(DatabaseConstants.databaseName);
     return _database!;
   }
 
   Future<Database> _initDB(String filePath) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
+    final path = _pathOverride ?? join(await getDatabasesPath(), filePath);
 
     final db = await openDatabase(
       path,
-      version: 8,
+      version: DatabaseConstants.databaseVersion,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
-    
+
     // Verificar y crear tablas si no existen (para casos donde onUpgrade no se ejecutó)
     await _ensureTablesExist(db);
+    await _createV9Objects(db);
     
     // Crear registro inicial de descanso si no existe
     await _initializeRestTime(db);
@@ -157,14 +170,14 @@ class DatabaseHelper {
       final existing = await db.query(
         'rest_time',
         where: 'name = ?',
-        whereArgs: ['descanso entre series'],
+        whereArgs: [DatabaseConstants.restBetweenSeriesName],
       );
 
       if (existing.isEmpty) {
         final now = DateTime.now().toIso8601String();
         await db.insert('rest_time', {
           'id': 'rest_series_001',
-          'name': 'descanso entre series',
+          'name': DatabaseConstants.restBetweenSeriesName,
           'hours': null,
           'minutes': 3,
           'seconds': null,
@@ -175,7 +188,7 @@ class DatabaseHelper {
       }
     } catch (e) {
       // Si hay error, la tabla probablemente no existe aún
-      print('Error al inicializar rest_time: $e');
+      debugPrint('Error al inicializar rest_time: $e');
     }
   }
 
@@ -244,7 +257,7 @@ class DatabaseHelper {
     final restTimeNow = DateTime.now().toIso8601String();
     await db.insert('rest_time', {
       'id': 'rest_series_001',
-      'name': 'descanso entre series',
+      'name': DatabaseConstants.restBetweenSeriesName,
       'hours': null,
       'minutes': 3,
       'seconds': null,
@@ -365,14 +378,14 @@ class DatabaseHelper {
       final existing = await db.query(
         'rest_time',
         where: 'name = ?',
-        whereArgs: ['descanso entre series'],
+        whereArgs: [DatabaseConstants.restBetweenSeriesName],
       );
 
       if (existing.isEmpty) {
         final now = DateTime.now().toIso8601String();
         await db.insert('rest_time', {
           'id': 'rest_series_001',
-          'name': 'descanso entre series',
+          'name': DatabaseConstants.restBetweenSeriesName,
           'hours': null,
           'minutes': 3,
           'seconds': null,
@@ -456,6 +469,33 @@ class DatabaseHelper {
       await _addStatusColumnIfNeeded(db, 'exercise_schedule');
       await _addStatusColumnIfNeeded(db, 'theme_config');
     }
+    if (oldVersion < 9) {
+      // Tabla de preferencias e índices de series
+      await _createV9Objects(db);
+    }
+  }
+
+  /// Objetos agregados en la versión 9: tabla app_setting e índices.
+  /// Idempotente (IF NOT EXISTS), se usa en instalación nueva y actualización.
+  Future<void> _createV9Objects(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableAppSetting} (
+        id TEXT PRIMARY KEY NOT NULL,
+        key TEXT NOT NULL UNIQUE,
+        value TEXT NOT NULL,
+        status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_user_exercise_user_date '
+      'ON ${DatabaseConstants.tableUserExercise}(user_id, date)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_user_exercise_exercise_date '
+      'ON ${DatabaseConstants.tableUserExercise}(exercise_id, date)',
+    );
   }
 
   Future<void> _addStatusColumnIfNeeded(Database db, String tableName) async {
@@ -467,7 +507,7 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE $tableName ADD COLUMN status INTEGER NOT NULL DEFAULT 1');
       }
     } catch (e) {
-      print('Error al agregar columna status a $tableName: $e');
+      debugPrint('Error al agregar columna status a $tableName: $e');
     }
   }
 
@@ -480,7 +520,7 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE exercise ADD COLUMN goal REAL');
       }
     } catch (e) {
-      print('Error al agregar columna goal: $e');
+      debugPrint('Error al agregar columna goal: $e');
     }
   }
 
@@ -538,7 +578,7 @@ class DatabaseHelper {
       }
     } catch (e) {
       // Si hay error, la tabla probablemente ya está actualizada o no existe
-      print('Error en migración de exercise: $e');
+      debugPrint('Error en migración de exercise: $e');
     }
   }
 

@@ -1,13 +1,12 @@
-import '../../infrastructure/repositories/exercise_repository_impl.dart';
+import '../../domain/repositories/exercise_repository.dart';
 
 class RestoreExerciseUseCase {
-  final ExerciseRepositoryImpl _repository;
+  final ExerciseRepository _repository;
 
   RestoreExerciseUseCase(this._repository);
 
-  /// Restaura un ejercicio eliminado (cambia status de 0 a 1)
+  /// Restaura un ejercicio eliminado (status de 0 a 1).
   Future<bool> execute(String id) async {
     return await _repository.restore(id);
   }
 }
-

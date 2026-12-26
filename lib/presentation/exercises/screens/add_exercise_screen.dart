@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../application/usecases/create_exercise_usecase.dart';
+import '../../theme/app_spacing.dart';
+import '../../widgets/app_snackbar.dart';
 
+/// Crear ejercicio. (En la Fase 1 se reemplaza por el flujo con catálogo.)
 class AddExerciseScreen extends StatefulWidget {
   final CreateExerciseUseCase createExerciseUseCase;
-  final VoidCallback onExerciseCreated;
 
-  const AddExerciseScreen({
-    super.key,
-    required this.createExerciseUseCase,
-    required this.onExerciseCreated,
-  });
+  const AddExerciseScreen({super.key, required this.createExerciseUseCase});
 
   @override
   State<AddExerciseScreen> createState() => _AddExerciseScreenState();
@@ -36,234 +34,166 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
     super.dispose();
   }
 
+  int? _int(TextEditingController c) => int.tryParse(c.text.trim());
+  double? _double(TextEditingController c) =>
+      double.tryParse(c.text.trim().replaceAll(',', '.'));
+
   Future<void> _handleCreate() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _isLoading = true;
-    });
-
+    setState(() => _isLoading = true);
     try {
       await widget.createExerciseUseCase.execute(
         name: _nameController.text.trim(),
-        minRepetitions: _minRepetitionsController.text.isNotEmpty
-            ? int.tryParse(_minRepetitionsController.text)
-            : null,
-        maxRepetitions: _maxRepetitionsController.text.isNotEmpty
-            ? int.tryParse(_maxRepetitionsController.text)
-            : null,
-        initialWeight: _initialWeightController.text.isNotEmpty
-            ? double.tryParse(_initialWeightController.text)
-            : null,
-        maxWeight: _maxWeightController.text.isNotEmpty
-            ? double.tryParse(_maxWeightController.text)
-            : null,
-        goal: _goalController.text.isNotEmpty
-            ? double.tryParse(_goalController.text)
-            : null,
+        minRepetitions: _int(_minRepetitionsController),
+        maxRepetitions: _int(_maxRepetitionsController),
+        initialWeight: _double(_initialWeightController),
+        maxWeight: _double(_maxWeightController),
+        goal: _double(_goalController),
       );
-
-      if (mounted) {
-        Navigator.of(context).pop();
-        widget.onExerciseCreated();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ejercicio creado exitosamente'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      if (!mounted) return;
+      AppSnackBar.success(context, 'Ejercicio creado');
+      Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al crear ejercicio: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al crear ejercicio: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudo crear el ejercicio');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  String? _optionalPositiveInt(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final n = int.tryParse(value.trim());
+    return n == null || n <= 0 ? 'Ingresa un número mayor a 0' : null;
+  }
+
+  String? _optionalPositiveDouble(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final n = double.tryParse(value.trim().replaceAll(',', '.'));
+    return n == null || n <= 0 ? 'Ingresa un peso mayor a 0' : null;
   }
 
   @override
   Widget build(BuildContext context) {
+    const gap = SizedBox(height: AppSpacing.l);
+    const autoHelper = 'Opcional: se llena automáticamente al entrenar';
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nuevo Ejercicio'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
+      appBar: AppBar(title: const Text('Nuevo ejercicio')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 16),
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Nombre del Ejercicio',
+                    labelText: 'Nombre del ejercicio',
                     hintText: 'Ej: Press de banca',
                     prefixIcon: Icon(Icons.fitness_center),
-                    border: OutlineInputBorder(),
                   ),
-                  textCapitalization: TextCapitalization.words,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'El nombre es requerido';
-                    }
-                    return null;
-                  },
+                  textCapitalization: TextCapitalization.sentences,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'El nombre es requerido'
+                      : null,
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _minRepetitionsController,
-                  decoration: const InputDecoration(
-                    labelText: 'Repeticiones Mínimas (Opcional)',
-                    hintText: 'Ej: 8',
-                    prefixIcon: Icon(Icons.trending_down),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Se llenará automáticamente',
-                  ),
-                  keyboardType: TextInputType.number,
-                  validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      if (int.tryParse(value) == null || int.parse(value) <= 0) {
-                        return 'Ingresa un número válido mayor a 0';
-                      }
-                    }
-                    return null;
-                  },
+                gap,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _minRepetitionsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Reps mín.',
+                          hintText: 'Ej: 8',
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: _optionalPositiveInt,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.m),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _maxRepetitionsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Reps máx.',
+                          hintText: 'Ej: 12',
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (value) {
+                          final error = _optionalPositiveInt(value);
+                          if (error != null) return error;
+                          final max = _int(_maxRepetitionsController);
+                          final min = _int(_minRepetitionsController);
+                          if (max != null && min != null && max < min) {
+                            return 'Debe ser ≥ mín.';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _maxRepetitionsController,
-                  decoration: const InputDecoration(
-                    labelText: 'Repeticiones Máximas (Opcional)',
-                    hintText: 'Ej: 12',
-                    prefixIcon: Icon(Icons.trending_up),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Se llenará automáticamente',
-                  ),
-                  keyboardType: TextInputType.number,
-                  validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      final maxReps = int.tryParse(value);
-                      if (maxReps == null || maxReps <= 0) {
-                        return 'Ingresa un número válido mayor a 0';
-                      }
-                      final minReps = _minRepetitionsController.text.isNotEmpty
-                          ? int.tryParse(_minRepetitionsController.text)
-                          : null;
-                      if (minReps != null && maxReps < minReps) {
-                        return 'Las máximas deben ser mayores o iguales a las mínimas';
-                      }
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
+                gap,
                 TextFormField(
                   controller: _initialWeightController,
                   decoration: const InputDecoration(
-                    labelText: 'Peso Inicial (kg) (Opcional)',
-                    hintText: 'Ej: 20.0',
-                    prefixIcon: Icon(Icons.scale),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Se llenará automáticamente',
+                    labelText: 'Peso inicial (kg)',
+                    hintText: 'Ej: 20',
+                    prefixIcon: Icon(Icons.scale_outlined),
+                    helperText: autoHelper,
                   ),
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
-                  validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      if (double.tryParse(value) == null ||
-                          double.parse(value) <= 0) {
-                        return 'Ingresa un peso válido mayor a 0';
-                      }
-                    }
-                    return null;
-                  },
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: _optionalPositiveDouble,
                 ),
-                const SizedBox(height: 16),
+                gap,
                 TextFormField(
                   controller: _maxWeightController,
                   decoration: const InputDecoration(
-                    labelText: 'Peso Máximo (kg) (Opcional)',
-                    hintText: 'Ej: 20.0',
+                    labelText: 'Peso máximo (kg)',
+                    hintText: 'Ej: 40',
                     prefixIcon: Icon(Icons.trending_up),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Se llenará automáticamente',
+                    helperText: autoHelper,
                   ),
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      final maxWeight = double.tryParse(value);
-                      if (maxWeight == null || maxWeight <= 0) {
-                        return 'Ingresa un peso válido mayor a 0';
-                      }
-                      final initialWeight = _initialWeightController.text.isNotEmpty
-                          ? double.tryParse(_initialWeightController.text)
-                          : null;
-                      if (initialWeight != null && maxWeight < initialWeight) {
-                        return 'El peso máximo debe ser mayor o igual al inicial';
-                      }
+                    final error = _optionalPositiveDouble(value);
+                    if (error != null) return error;
+                    final max = _double(_maxWeightController);
+                    final initial = _double(_initialWeightController);
+                    if (max != null && initial != null && max < initial) {
+                      return 'Debe ser mayor o igual al peso inicial';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
+                gap,
                 TextFormField(
                   controller: _goalController,
                   decoration: const InputDecoration(
-                    labelText: 'Meta de Peso (kg) (Opcional)',
-                    hintText: 'Ej: 50.0',
-                    prefixIcon: Icon(Icons.flag),
-                    border: OutlineInputBorder(),
-                    helperText: 'Opcional - Meta de peso a alcanzar',
+                    labelText: 'Meta de peso (kg)',
+                    hintText: 'Ej: 50',
+                    prefixIcon: Icon(Icons.flag_outlined),
+                    helperText: 'Opcional: el peso que quieres alcanzar',
                   ),
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
-                  validator: (value) {
-                    if (value != null && value.isNotEmpty) {
-                      if (double.tryParse(value) == null ||
-                          double.parse(value) <= 0) {
-                        return 'Ingresa un peso válido mayor a 0';
-                      }
-                    }
-                    return null;
-                  },
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: _optionalPositiveDouble,
                 ),
-                const SizedBox(height: 32),
-                ElevatedButton(
+                const SizedBox(height: AppSpacing.xxl),
+                FilledButton(
                   onPressed: _isLoading ? null : _handleCreate,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
                   child: _isLoading
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text(
-                          'Crear Ejercicio',
-                          style: TextStyle(fontSize: 16),
-                        ),
+                      : const Text('Crear ejercicio'),
                 ),
               ],
             ),
@@ -273,4 +203,3 @@ class _AddExerciseScreenState extends State<AddExerciseScreen> {
     );
   }
 }
-

@@ -1,24 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
-import '../../../domain/entities/user.dart';
-import '../../../domain/entities/rest_time.dart';
+import 'package:flutter/services.dart';
 import '../../../application/usecases/get_first_user_usecase.dart';
-import '../../../application/usecases/update_user_usecase.dart';
 import '../../../application/usecases/get_rest_time_by_name_usecase.dart';
 import '../../../application/usecases/update_rest_time_usecase.dart';
-import '../../../application/usecases/get_theme_config_usecase.dart';
-import '../../../application/usecases/save_theme_config_usecase.dart';
-import '../../theme/services/theme_service.dart';
+import '../../../application/usecases/update_user_usecase.dart';
+import '../../../domain/entities/rest_time.dart';
+import '../../../domain/entities/user.dart';
+import '../../../domain/value_objects/app_theme_mode.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/theme_controller.dart';
+import '../../widgets/app_snackbar.dart';
 
+/// Configuración: nombre, tiempo de descanso y apariencia.
 class SettingsScreen extends StatefulWidget {
   final GetFirstUserUseCase getFirstUserUseCase;
   final UpdateUserUseCase updateUserUseCase;
   final GetRestTimeByNameUseCase getRestTimeByNameUseCase;
   final UpdateRestTimeUseCase updateRestTimeUseCase;
-  final GetThemeConfigUseCase getThemeConfigUseCase;
-  final SaveThemeConfigUseCase saveThemeConfigUseCase;
-  final VoidCallback onThemeChanged;
-  final VoidCallback onUserChanged;
+  final ThemeController themeController;
 
   const SettingsScreen({
     super.key,
@@ -26,10 +25,7 @@ class SettingsScreen extends StatefulWidget {
     required this.updateUserUseCase,
     required this.getRestTimeByNameUseCase,
     required this.updateRestTimeUseCase,
-    required this.getThemeConfigUseCase,
-    required this.saveThemeConfigUseCase,
-    required this.onThemeChanged,
-    required this.onUserChanged,
+    required this.themeController,
   });
 
   @override
@@ -37,29 +33,17 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _formKey = GlobalKey<FormState>();
   bool _isLoading = true;
   bool _isSaving = false;
 
-  // Datos del usuario
   User? _currentUser;
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
 
-  // Datos de descanso
   RestTime? _restTime;
-  final _restHoursController = TextEditingController();
   final _restMinutesController = TextEditingController();
   final _restSecondsController = TextEditingController();
-
-  // Colores
-  Color _primaryColor = Colors.black87;
-  Color _secondaryColor = Colors.grey;
-  Color _buttonColor = Colors.blue;
-  Color _textColor = Colors.black;
-  Color _iconColor = Colors.black;
-  Color _backgroundColor = Colors.white;
-  Color _surfaceColor = Colors.grey.shade100;
-  Color _errorColor = Colors.red;
 
   @override
   void initState() {
@@ -71,390 +55,229 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _firstNameController.dispose();
     _lastNameController.dispose();
-    _restHoursController.dispose();
     _restMinutesController.dispose();
     _restSecondsController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-    });
-
     try {
-      // Cargar usuario
       final user = await widget.getFirstUserUseCase.execute();
-      if (user != null) {
-        setState(() {
-          _currentUser = user;
-          _firstNameController.text = user.firstName;
-          _lastNameController.text = user.lastName;
-        });
-      }
-
-      // Cargar tiempo de descanso
-      final restTime = await widget.getRestTimeByNameUseCase.execute('descanso entre series');
-      if (restTime != null) {
-        setState(() {
-          _restTime = restTime;
-          _restHoursController.text = restTime.hours?.toString() ?? '';
-          _restMinutesController.text = restTime.minutes?.toString() ?? '';
-          _restSecondsController.text = restTime.seconds?.toString() ?? '';
-        });
-      }
-
-      // Cargar configuración de colores
-      final themeConfig = await widget.getThemeConfigUseCase.execute();
-      if (themeConfig != null) {
-        setState(() {
-          _primaryColor = ThemeService.intToColor(themeConfig.primaryColor);
-          _secondaryColor = ThemeService.intToColor(themeConfig.secondaryColor);
-          _buttonColor = ThemeService.intToColor(themeConfig.buttonColor);
-          _textColor = ThemeService.intToColor(themeConfig.textColor);
-          _iconColor = ThemeService.intToColor(themeConfig.iconColor);
-          _backgroundColor = ThemeService.intToColor(themeConfig.backgroundColor);
-          _surfaceColor = ThemeService.intToColor(themeConfig.surfaceColor);
-          _errorColor = ThemeService.intToColor(themeConfig.errorColor);
-        });
-      }
+      final restTime =
+          await widget.getRestTimeByNameUseCase.execute(RestTime.betweenSeriesName);
+      if (!mounted) return;
+      setState(() {
+        _currentUser = user;
+        _firstNameController.text = user?.firstName ?? '';
+        _lastNameController.text = user?.lastName ?? '';
+        _restTime = restTime;
+        if (restTime != null) {
+          // Se muestra en minutos y segundos (las horas se suman a los minutos).
+          final total = restTime.totalSeconds;
+          _restMinutesController.text = (total ~/ 60).toString();
+          _restSecondsController.text = (total % 60).toString();
+        }
+      });
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al cargar configuración: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al cargar configuración: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudo cargar la configuración');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _saveAll() async {
-    setState(() {
-      _isSaving = true;
-    });
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
 
+    setState(() => _isSaving = true);
     try {
-      // Guardar nombre del usuario
-      if (_currentUser != null) {
-        final updatedUser = _currentUser!.copyWith(
+      final user = _currentUser;
+      if (user != null) {
+        await widget.updateUserUseCase.execute(user.copyWith(
           firstName: _firstNameController.text.trim(),
           lastName: _lastNameController.text.trim(),
-          updatedAt: DateTime.now(),
-        );
-        await widget.updateUserUseCase.execute(updatedUser);
-        widget.onUserChanged();
+        ));
       }
 
-      // Guardar tiempo de descanso
-      if (_restTime != null) {
-        final updatedRestTime = _restTime!.copyWith(
-          hours: _restHoursController.text.isNotEmpty
-              ? int.tryParse(_restHoursController.text)
-              : null,
-          minutes: _restMinutesController.text.isNotEmpty
-              ? int.tryParse(_restMinutesController.text)
-              : null,
-          seconds: _restSecondsController.text.isNotEmpty
-              ? int.tryParse(_restSecondsController.text)
-              : null,
-          updatedAt: DateTime.now(),
-        );
-        await widget.updateRestTimeUseCase.execute(updatedRestTime);
-      }
-
-      // Guardar colores
-      await widget.saveThemeConfigUseCase.execute(
-        primaryColor: ThemeService.colorToInt(_primaryColor),
-        secondaryColor: ThemeService.colorToInt(_secondaryColor),
-        buttonColor: ThemeService.colorToInt(_buttonColor),
-        textColor: ThemeService.colorToInt(_textColor),
-        iconColor: ThemeService.colorToInt(_iconColor),
-        backgroundColor: ThemeService.colorToInt(_backgroundColor),
-        surfaceColor: ThemeService.colorToInt(_surfaceColor),
-        errorColor: ThemeService.colorToInt(_errorColor),
-      );
-      widget.onThemeChanged();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Configuración guardada exitosamente'),
-            backgroundColor: Colors.green,
+      final restTime = _restTime;
+      if (restTime != null) {
+        final minutes = int.tryParse(_restMinutesController.text) ?? 0;
+        final seconds = int.tryParse(_restSecondsController.text) ?? 0;
+        final total = minutes * 60 + seconds;
+        await widget.updateRestTimeUseCase.execute(
+          RestTime(
+            id: restTime.id,
+            name: restTime.name,
+            hours: null,
+            minutes: total ~/ 60,
+            seconds: total % 60,
+            createdAt: restTime.createdAt,
+            updatedAt: DateTime.now(),
           ),
         );
-        Navigator.of(context).pop();
       }
+
+      if (!mounted) return;
+      AppSnackBar.success(context, 'Configuración guardada');
+      Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al guardar configuración: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      debugPrint('Error al guardar configuración: $e');
+      if (mounted) AppSnackBar.error(context, 'No se pudo guardar la configuración');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isSaving = false;
-        });
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  void _showColorPicker(String title, Color currentColor, Function(Color) onColorChanged) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: currentColor,
-            onColorChanged: onColorChanged,
-            pickerAreaHeightPercent: 0.8,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildColorSelector(
-    String label,
-    Color color,
-    Function(Color) onColorChanged,
-  ) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: ListTile(
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.grey.shade300),
-          ),
-        ),
-        title: Text(label),
-        subtitle: Text(
-          '#${color.value.toRadixString(16).substring(2).toUpperCase()}',
-          style: TextStyle(color: Colors.grey.shade600),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios),
-        onTap: () => _showColorPicker(label, color, onColorChanged),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('Configuración'),
-          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        ),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Configuración'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Sección: Nombre
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Información Personal',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      controller: _firstNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nombre',
-                        prefixIcon: Icon(Icons.person),
-                        border: OutlineInputBorder(),
+      appBar: AppBar(title: const Text('Configuración')),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.screen),
+                children: [
+                  const _SectionTitle('Información personal'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.l),
+                      child: Column(
+                        children: [
+                          TextFormField(
+                            controller: _firstNameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                            textCapitalization: TextCapitalization.words,
+                            validator: (value) => value == null || value.trim().isEmpty
+                                ? 'El nombre es requerido'
+                                : null,
+                          ),
+                          const SizedBox(height: AppSpacing.l),
+                          TextFormField(
+                            controller: _lastNameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Apellido (opcional)',
+                              prefixIcon: Icon(Icons.badge_outlined),
+                            ),
+                            textCapitalization: TextCapitalization.words,
+                          ),
+                        ],
                       ),
-                      textCapitalization: TextCapitalization.words,
                     ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _lastNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Apellido',
-                        prefixIcon: Icon(Icons.person_outline),
-                        border: OutlineInputBorder(),
+                  ),
+                  const _SectionTitle('Descanso entre series'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.l),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _NumberField(
+                              controller: _restMinutesController,
+                              label: 'Minutos',
+                              max: 59,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.m),
+                          Expanded(
+                            child: _NumberField(
+                              controller: _restSecondsController,
+                              label: 'Segundos',
+                              max: 59,
+                            ),
+                          ),
+                        ],
                       ),
-                      textCapitalization: TextCapitalization.words,
                     ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Sección: Tiempo de Descanso
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Tiempo de Descanso',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _restHoursController,
-                            decoration: const InputDecoration(
-                              labelText: 'Horas',
-                              prefixIcon: Icon(Icons.access_time),
-                              border: OutlineInputBorder(),
-                            ),
-                            keyboardType: TextInputType.number,
-                          ),
+                  ),
+                  const _SectionTitle('Apariencia'),
+                  ListenableBuilder(
+                    listenable: widget.themeController,
+                    builder: (context, _) => SegmentedButton<AppThemeMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: AppThemeMode.light,
+                          icon: Icon(Icons.light_mode_outlined),
+                          label: Text('Claro'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _restMinutesController,
-                            decoration: const InputDecoration(
-                              labelText: 'Minutos',
-                              prefixIcon: Icon(Icons.timer),
-                              border: OutlineInputBorder(),
-                            ),
-                            keyboardType: TextInputType.number,
-                          ),
+                        ButtonSegment(
+                          value: AppThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_outlined),
+                          label: Text('Oscuro'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _restSecondsController,
-                            decoration: const InputDecoration(
-                              labelText: 'Segundos',
-                              prefixIcon: Icon(Icons.timer_outlined),
-                              border: OutlineInputBorder(),
-                            ),
-                            keyboardType: TextInputType.number,
-                          ),
+                        ButtonSegment(
+                          value: AppThemeMode.system,
+                          icon: Icon(Icons.brightness_auto_outlined),
+                          label: Text('Sistema'),
                         ),
                       ],
+                      selected: {widget.themeController.mode},
+                      onSelectionChanged: (selection) =>
+                          widget.themeController.setMode(selection.first),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  FilledButton(
+                    onPressed: _isSaving ? null : _save,
+                    child: _isSaving
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Guardar'),
+                  ),
+                ],
               ),
             ),
+    );
+  }
+}
 
-            // Sección: Colores
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Colores de la Aplicación',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            _buildColorSelector(
-              'Color Primario',
-              _primaryColor,
-              (color) => setState(() => _primaryColor = color),
-            ),
-            _buildColorSelector(
-              'Color Secundario',
-              _secondaryColor,
-              (color) => setState(() => _secondaryColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Botones',
-              _buttonColor,
-              (color) => setState(() => _buttonColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Texto',
-              _textColor,
-              (color) => setState(() => _textColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Iconos',
-              _iconColor,
-              (color) => setState(() => _iconColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Fondo',
-              _backgroundColor,
-              (color) => setState(() => _backgroundColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Superficie',
-              _surfaceColor,
-              (color) => setState(() => _surfaceColor = color),
-            ),
-            _buildColorSelector(
-              'Color de Error',
-              _errorColor,
-              (color) => setState(() => _errorColor = color),
-            ),
+class _SectionTitle extends StatelessWidget {
+  final String text;
 
-            const SizedBox(height: 32),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _saveAll,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text(
-                        'Guardar Configuración',
-                        style: TextStyle(fontSize: 16),
-                      ),
-              ),
-            ),
-          ],
-        ),
+  const _SectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.l, bottom: AppSpacing.s),
+      child: Text(
+        text,
+        style: Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.bold),
       ),
     );
   }
 }
 
+class _NumberField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final int max;
+
+  const _NumberField({required this.controller, required this.label, required this.max});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: InputDecoration(labelText: label),
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      validator: (value) {
+        if (value == null || value.isEmpty) return null;
+        final n = int.tryParse(value);
+        return n == null || n > max ? 'Máximo $max' : null;
+      },
+    );
+  }
+}

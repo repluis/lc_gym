@@ -8,25 +8,22 @@ class CreateUserUseCase {
 
   CreateUserUseCase(this._repository);
 
+  /// Crea el usuario local. La app es offline y de un solo usuario, así que
+  /// solo se pide el nombre; email y contraseña se guardan con valores
+  /// internos porque la tabla los exige (columnas heredadas).
   Future<String> execute({
     required String firstName,
-    required String lastName,
-    required String email,
-    required String password,
-    String? phone,
-    String? address,
-    bool status = true,
+    String lastName = '',
   }) async {
     final now = DateTime.now();
+    final id = _uuid.v4();
     final user = User(
-      id: _uuid.v4(),
+      id: id,
       firstName: firstName,
       lastName: lastName,
-      email: email,
-      password: password,
-      phone: phone,
-      address: address,
-      status: status,
+      email: '$id@local',
+      password: '',
+      status: true,
       createdAt: now,
       updatedAt: now,
     );
@@ -34,4 +31,3 @@ class CreateUserUseCase {
     return await _repository.create(user);
   }
 }
-

@@ -1,17 +1,32 @@
-/// Constantes para nombres de tablas y columnas de la base de datos
-/// Facilita el cambio de base de datos al centralizar los nombres
+import '../../domain/entities/rest_time.dart';
+
+/// Constantes para nombres de tablas y columnas de la base de datos.
+/// Todos los repositorios deben usar estas constantes (ver ARQUITECTURA.md §4).
 class DatabaseConstants {
+  static const String databaseName = 'gym_rep_db.db';
+  static const int databaseVersion = 9;
+
   // Nombres de tablas
   static const String tableUser = 'usuario';
   static const String tableExercise = 'exercise';
   static const String tableUserExercise = 'user_exercise';
   static const String tableRestTime = 'rest_time';
   static const String tableExerciseSchedule = 'exercise_schedule';
+  static const String tableThemeConfig = 'theme_config'; // en desuso desde v9
+  static const String tableAppSetting = 'app_setting';
 
-  // Nombres de columnas comunes (presentes en todas las tablas)
+  // Columnas comunes (presentes en todas las tablas)
   static const String columnId = 'id';
+  static const String columnStatus = 'status';
   static const String columnCreatedAt = 'created_at';
   static const String columnUpdatedAt = 'updated_at';
+
+  // Valores de status
+  static const int statusActive = 1;
+  static const int statusDeleted = 0;
+  // La tabla usuario guarda status como TEXT ('true' / 'false')
+  static const String userStatusActive = 'true';
+  static const String userStatusDeleted = 'false';
 
   // Columnas de tabla usuario
   static const String columnFirstName = 'first_name';
@@ -20,7 +35,6 @@ class DatabaseConstants {
   static const String columnPassword = 'password';
   static const String columnPhone = 'phone';
   static const String columnAddress = 'address';
-  static const String columnStatus = 'status';
 
   // Columnas de tabla exercise
   static const String columnName = 'name';
@@ -45,5 +59,11 @@ class DatabaseConstants {
 
   // Columnas de tabla exercise_schedule
   static const String columnDayOfWeek = 'day_of_week';
-}
 
+  // Columnas de tabla app_setting
+  static const String columnKey = 'key';
+  static const String columnValue = 'value';
+
+  // Nombre del registro de descanso entre series
+  static const String restBetweenSeriesName = RestTime.betweenSeriesName;
+}

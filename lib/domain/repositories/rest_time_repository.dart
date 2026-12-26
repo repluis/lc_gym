@@ -6,6 +6,7 @@ abstract class RestTimeRepository {
   Future<RestTime?> getByName(String name);
   Future<List<RestTime>> getAll();
   Future<bool> update(RestTime restTime);
+
+  /// Borrado lógico.
   Future<bool> delete(String id);
 }
-

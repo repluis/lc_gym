@@ -1,4 +1,7 @@
 class RestTime {
+  /// Nombre del registro de descanso entre series (existe desde la v4 de la BD).
+  static const String betweenSeriesName = 'descanso entre series';
+
   final String id;
   final String name;
   final int? hours;

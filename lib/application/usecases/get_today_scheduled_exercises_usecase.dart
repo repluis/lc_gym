@@ -21,27 +21,18 @@ class GetTodayScheduledExercisesUseCase {
     this._exerciseRepository,
   );
 
+  /// Ejercicios programados para hoy, en el orden en que se programaron.
+  /// Usa 2 consultas en total (antes era una por ejercicio).
   Future<List<ScheduledExercise>> execute(String userId) async {
-    // Obtener el día de la semana actual (1 = Monday, 7 = Sunday)
-    final now = DateTime.now();
-    int dayOfWeek = now.weekday; // DateTime.weekday ya retorna 1-7 (Monday-Sunday)
+    final dayOfWeek = DateTime.now().weekday; // 1 = lunes ... 7 = domingo
+    final ids = await _scheduleRepository.getExerciseIdsByUserAndDay(userId, dayOfWeek);
+    final exercises = await _exerciseRepository.getByIds(ids);
+    final byId = {for (final e in exercises) e.id: e};
 
-    // Obtener los ejercicios programados para hoy
-    final schedules = await _scheduleRepository.getByUserIdAndDay(userId, dayOfWeek);
-
-    // Obtener los detalles de cada ejercicio
-    final List<ScheduledExercise> scheduledExercises = [];
-    for (final schedule in schedules) {
-      final exercise = await _exerciseRepository.getById(schedule.exerciseId);
-      if (exercise != null) {
-        scheduledExercises.add(ScheduledExercise(
-          exercise: exercise,
-          maxWeight: exercise.maxWeight,
-        ));
-      }
-    }
-
-    return scheduledExercises;
+    return [
+      for (final id in ids)
+        if (byId[id] != null)
+          ScheduledExercise(exercise: byId[id]!, maxWeight: byId[id]!.maxWeight),
+    ];
   }
 }
-

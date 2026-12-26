@@ -567,9 +567,12 @@ Tipo de equipo: `maquina`, `polea`, `peso_libre`, `peso_corporal`, `cardio`, `ot
 
 ---
 
-## 7. Cambios en base de datos (versión 9)
+## 7. Cambios en base de datos (versiones 9 y 10)
 
-Una sola migración `oldVersion < 9`, siguiendo las reglas de [ARQUITECTURA.md §4](ARQUITECTURA.md#4-reglas-de-base-de-datos).
+> **Actualización 2026-12-26:** la tabla `app_setting` y los índices (§7.3) se adelantaron
+> a la Fase 0 como **versión 9** (hacía falta guardar el modo claro/oscuro). El resto de
+> esta sección (catálogo, asistencia, columnas nuevas) será la migración **`oldVersion < 10`**
+> de la Fase 1, siguiendo las reglas de [ARQUITECTURA.md §4](ARQUITECTURA.md#4-reglas-de-base-de-datos).
 
 ### 7.1 Tablas nuevas
 
@@ -689,24 +692,27 @@ instalada y probada en el teléfono, y una entrada en la [bitácora](BITACORA.md
 
 Objetivo: dejar la base lista para crecer sin romper lo que existe.
 
-- [ ] Aplicar la paleta: `ThemeData` claro y oscuro construidos desde [app_colors.dart](../lib/presentation/theme/app_colors.dart) (`AppTheme.light()` / `AppTheme.dark()`).
-- [ ] Reemplazar todos los `Colors.xxx` sueltos por tokens del tema (M3).
-- [ ] Configuración → Apariencia: Claro / Oscuro / Sistema (reemplaza los 8 colores libres) (M4, M5).
-- [ ] Eliminar `ThemeConfigScreen` y código muerto (M6).
-- [ ] Raíz de composición `lib/app/di.dart`; `main.dart` queda en < 60 líneas (M1).
-- [ ] Separar `ExerciseWorkoutScreen` en su archivo (M2).
-- [ ] Borrado lógico unificado en todos los repositorios; `DeleteExerciseUseCase` depende de la interfaz (E1, E2).
-- [ ] Usar `DatabaseConstants` en todos los repositorios; `print` → `debugPrint` (M7, M8).
-- [ ] Cronómetros basados en hora de inicio (E3).
-- [ ] Editar / eliminar serie + recálculo de máximos (E4).
-- [ ] Consultas SQL por rango y agregadas para las series (R1–R3).
-- [ ] Registro simplificado (solo nombre) (E6).
-- [ ] `intl` en español para fechas (M10).
-- [ ] Tests: casos de uso de series y estadísticas con `sqflite_common_ffi` en memoria; borrar el test del contador (E5).
+**Estado: ✅ completada el 2026-12-26** (ver [bitácora](BITACORA.md)).
+
+- [x] Aplicar la paleta: `ThemeData` claro y oscuro construidos desde [app_colors.dart](../lib/presentation/theme/app_colors.dart) (`AppTheme.light()` / `AppTheme.dark()`).
+- [x] Reemplazar todos los `Colors.xxx` sueltos por tokens del tema (M3).
+- [x] Configuración → Apariencia: Claro / Oscuro / Sistema (reemplaza los 8 colores libres) (M4, M5).
+- [x] Eliminar `ThemeConfigScreen` y código muerto (M6).
+- [x] Raíz de composición `lib/app/di.dart`; `main.dart` queda en < 60 líneas (M1).
+- [x] Separar `ExerciseWorkoutScreen` en su archivo (M2).
+- [x] Borrado lógico unificado en todos los repositorios; `DeleteExerciseUseCase` depende de la interfaz (E1, E2).
+- [x] Usar `DatabaseConstants` en todos los repositorios; `print` → `debugPrint` (M7, M8).
+- [x] Cronómetros basados en hora de inicio (E3).
+- [x] Editar / eliminar serie + recálculo de máximos (E4).
+- [x] Consultas SQL por rango y agregadas para las series (R1–R3) + índices (R4).
+- [x] Registro simplificado (solo nombre) (E6).
+- [x] `intl` en español para fechas (M10).
+- [x] Tests: casos de uso de series y estadísticas con `sqflite_common_ffi` en memoria; borrar el test del contador (E5).
+- [x] *(adelantado)* BD v9: tabla `app_setting` (para guardar el modo de apariencia) e índices de `user_exercise`.
 
 ### Fase 1 — Catálogo de máquinas y ejercicios
 
-- [ ] Migración v9: tablas, columnas, índices y semillas (§7).
+- [ ] Migración **v10**: tablas, columnas y semillas (§7). `app_setting` e índices ya existen desde la v9 (Fase 0).
 - [ ] Entidades + repositorios + casos de uso: `MuscleGroup`, `Equipment`, `ExerciseTemplate`, `AppSetting`.
 - [ ] Widget reutilizable `CatalogPicker` (buscar sin tildes, filtros, "escribir otro").
 - [ ] Nuevo flujo "Crear ejercicio" en 3 pasos (§6.1) con presets de reps.

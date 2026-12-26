@@ -30,7 +30,7 @@ presentation  ──►  application  ──►  domain  ◄──  infrastructu
 Reglas:
 
 1. **Los casos de uso dependen de interfaces** (`ExerciseRepository`), nunca de `*RepositoryImpl`.
-2. **Las pantallas reciben casos de uso**, nunca repositorios ni `DatabaseHelper`.
+2. **Las pantallas reciben casos de uso**, nunca repositorios ni `DatabaseHelper`. Excepción: las pantallas raíz que coordinan navegación (`AuthGate`, `HomeScreen`) reciben `AppDependencies`, que solo expone casos de uso (los repositorios son privados).
 3. **Solo `lib/app/di.dart` crea instancias** de repositorios y casos de uso. `main.dart` solo arranca.
 4. Los métodos públicos de un `*RepositoryImpl` son **exactamente** los de su interfaz. Si hace falta uno nuevo, se agrega primero a la interfaz.
 
@@ -129,7 +129,7 @@ Cada funcionalidad en `presentation/` sigue: `screens/` (pantallas completas) y
 8. **Fechas:**
    - Momentos (`created_at`, `updated_at`): ISO‑8601 local completo (`DateTime.toIso8601String()`).
    - Días (`user_exercise.date`, `gym_attendance.date`): se comparan y agrupan siempre por `substr(date, 1, 10)` → `YYYY-MM-DD`. Las tablas nuevas guardan directamente `YYYY-MM-DD`.
-   - Rangos semiabiertos: `date >= desde AND date < hasta`.
+   - Rangos semiabiertos con claves de día: `date >= 'YYYY-MM-DD' AND date < 'YYYY-MM-DD(siguiente)'` (helper `DateKeys.dayRange`). Funciona con el formato ISO antiguo y el nuevo, y usa los índices.
 9. Cálculos agregados (conteos, máximos, sumas, agrupaciones por día) **en SQL**, no trayendo todas las filas a memoria.
 10. Datos derivados guardados (`exercise.max_weight`, `min_repetitions`…) se recalculan desde `user_exercise` cuando se edita o borra una serie.
 
@@ -208,7 +208,7 @@ Concepto: **"niebla y tinta"**: blancos azulados suaves + negro azulado + un sol
 
 ### 6.2 Reglas de uso
 
-1. **Prohibido** `Colors.xxx`, `Color(0x...)` y `Colors.grey[n]` fuera de `app_colors.dart`. En widgets se usa `Theme.of(context).colorScheme` o los tokens de `AppColors`.
+1. **Prohibido** `Colors.xxx`, `Color(0x...)` y `Colors.grey[n]` fuera de `app_colors.dart` (única excepción: `Colors.transparent`). En widgets se usa `Theme.of(context).colorScheme` o `context.colors` (tokens del tema activo, definido en `app_theme.dart`). Para SnackBars usar `AppSnackBar.success/error/warning/info`.
 2. **Nunca blanco puro (`#FFFFFF`) ni negro puro (`#000000`)**: cansan la vista por el contraste excesivo.
 3. **Proporción 60‑30‑10:** ~60 % `background`, ~30 % `surface` + texto, ≤10 % `accent`/`primary`. Si una pantalla "se ve azul", sobra acento.
 4. **Un solo acento** por pantalla. Los colores de estado (`success`, `warning`, `error`) solo comunican estado, nunca decoran.

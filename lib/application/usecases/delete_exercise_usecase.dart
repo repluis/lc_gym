@@ -1,13 +1,12 @@
-import '../../infrastructure/repositories/exercise_repository_impl.dart';
+import '../../domain/repositories/exercise_repository.dart';
 
 class DeleteExerciseUseCase {
-  final ExerciseRepositoryImpl _repository;
+  final ExerciseRepository _repository;
 
   DeleteExerciseUseCase(this._repository);
 
-  /// Soft delete: cambia el status del ejercicio a 0
+  /// Borrado lógico: el ejercicio queda en "eliminados" y se puede restaurar.
   Future<bool> execute(String id) async {
-    return await _repository.softDelete(id);
+    return await _repository.delete(id);
   }
 }
-

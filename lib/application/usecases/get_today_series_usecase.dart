@@ -6,9 +6,12 @@ class GetTodaySeriesUseCase {
 
   GetTodaySeriesUseCase(this._repository);
 
-  /// Obtiene todas las series realizadas hoy para un usuario y ejercicio específico
+  /// Series realizadas hoy para un usuario y ejercicio, en orden de registro.
   Future<List<UserExercise>> execute(String userId, String exerciseId) async {
-    return await _repository.getTodayByUserAndExercise(userId, exerciseId);
+    return await _repository.getByUserExerciseAndDay(
+      userId,
+      exerciseId,
+      DateTime.now(),
+    );
   }
 }
-
