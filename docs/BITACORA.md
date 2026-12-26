@@ -20,6 +20,50 @@
 
 ---
 
+## 2026-12-26 — Fase 1 completada: catálogo de máquinas y ejercicios
+
+**Fase:** 1 · **Tipo:** feat
+
+**Hecho:**
+- **BD v10:** tablas `muscle_group`, `equipment`, `exercise_template`, `gym_attendance` (para la
+  Fase 2); columnas `exercise.muscle_group_id / equipment_id / template_id` y `user_exercise.note`;
+  índice `idx_gym_attendance_user_date`. Semilla idempotente con 15 grupos, 51 equipos y 38
+  ejercicios (`seeds/catalog_seed.dart`).
+- **Dominio:** entidades `MuscleGroup`, `Equipment` (+ `EquipmentType`), `ExerciseTemplate`;
+  `Catalog` (búsquedas por id y texto "Grupo · Equipo"); `TextNormalizer` (sin tildes/mayúsculas);
+  `Exercise` con grupo, equipo y plantilla, y `copyWith` que permite vaciar campos.
+- **Casos de uso:** `GetCatalog`, `AddCustomMuscleGroup / Equipment / ExerciseTemplate` (sin
+  duplicar), `DeleteCustomCatalogItem` (solo personalizados), `Get/SetExerciseScheduleDays`.
+  `Create/UpdateExercise` rechazan nombres repetidos (`DuplicateExerciseNameException`).
+- **UI:**
+  - `CatalogPicker`: hoja con buscador, chips de filtro, "Usar «texto»" y quitar personalizados.
+  - `ExerciseFormScreen` (crear y editar): ejercicio del catálogo → grupo y máquina se
+    autocompletan → rango de reps (4‑6 … 15‑20 / Otro), peso inicial, meta y días L–D.
+    Reemplaza `AddExerciseScreen` y `EditExerciseScreen`.
+  - Mis ejercicios: buscador, filtro por grupo, aviso "sin grupo muscular", botón "Nuevo",
+    grupo · máquina en cada tarjeta.
+  - Programar rutina: selector de día L–D (antes solo hoy).
+  - Inicio: cada ejercicio muestra grupo · máquina.
+  - Configuración: opciones rápidas de descanso (0:45, 1:00, 1:30, 2:00, 3:00, 5:00).
+- **Tests:** 22 en total (+8): semilla y relaciones del catálogo, personalizados sin duplicar,
+  borrado solo de personalizados, nombres repetidos, clasificación, días de la semana,
+  normalizador y **migración de una base v8 con datos a la versión actual**.
+- Instalado con `adb install -r` en el TECNO KJ7: **la migración v9 → v10 conservó los datos**.
+  Probado en el teléfono: crear ejercicio desde el catálogo, autocompletado, días, lista.
+
+**Decisiones:**
+- Crear/Editar comparten una sola pantalla con 3 secciones numeradas (más rápido que un asistente
+  de varias pantallas).
+- El campo "peso máximo" ya no se pide al crear: se llena solo con las series.
+- Un nombre escrito a mano se guarda también como plantilla personalizada del catálogo.
+- Los equipos del grupo muscular elegido aparecen primero (marcados "Sugerido").
+
+**Pendiente / problemas:**
+- Quedó un ejercicio de prueba "Prensa de piernas" (programado sábado y lunes) en el teléfono.
+- No se pueden *editar* (renombrar) los elementos personalizados del catálogo, solo quitarlos.
+
+---
+
 ## 2026-12-26 — Fase 0 completada: fundaciones y correcciones
 
 **Fase:** 0 · **Tipo:** refactor / fix / feat

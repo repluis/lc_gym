@@ -140,16 +140,17 @@ Todas las tablas y entidades cumplen con los requisitos.
 ✅ **El código está preparado para cambios de base de datos**
 
 **Fecha de revisión**: 2024
-**Versión de base de datos**: 9 (actualizado 2026-12-26)
+**Versión de base de datos**: 10 (actualizado 2026-12-26)
 
 ---
 
-## Cambios posteriores (v7 – v9)
+## Cambios posteriores (v7 – v10)
 
 | Versión | Cambio |
 |---------|--------|
 | 7 | Tabla `theme_config` (8 colores del tema). **En desuso desde v9**: la app usa la paleta fija y el modo claro/oscuro. |
 | 8 | Columna `status` en todas las tablas. Desde la Fase 0, **todo borrado es lógico** (`status = 0`; en `usuario` es `'false'`). |
 | 9 | Tabla `app_setting` (clave/valor: `theme_mode`). Índices `idx_user_exercise_user_date` y `idx_user_exercise_exercise_date`. |
+| 10 | Catálogo: `muscle_group`, `equipment`, `exercise_template` (con semilla de IDs fijos, `is_custom` para lo escrito por el usuario). `gym_attendance` (marcas manuales, se usa en la Fase 2). Columnas `exercise.muscle_group_id`, `exercise.equipment_id`, `exercise.template_id`, `user_exercise.note`. Índice `idx_gym_attendance_user_date`. |
 
 Las reglas vigentes de base de datos están en [ARQUITECTURA.md §4](ARQUITECTURA.md#4-reglas-de-base-de-datos).

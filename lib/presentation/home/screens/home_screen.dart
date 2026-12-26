@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../app/di.dart';
 import '../../../application/usecases/get_today_scheduled_exercises_usecase.dart';
+import '../../../domain/entities/exercise.dart';
 import '../../../domain/entities/user.dart';
-import '../../exercises/screens/add_exercise_screen.dart';
+import '../../../domain/value_objects/catalog.dart';
 import '../../exercises/screens/add_exercise_to_schedule_screen.dart';
+import '../../exercises/screens/exercise_form_screen.dart';
 import '../../exercises/screens/exercise_list_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../theme/app_spacing.dart';
@@ -27,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   User? _currentUser;
   bool _isLoadingUser = true;
   List<ScheduledExercise> _scheduledExercises = [];
+  Catalog _catalog = Catalog.empty;
   bool _isLoadingExercises = false;
 
   @override
@@ -51,8 +54,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() => _isLoadingExercises = true);
     try {
-      final scheduled = await _deps.getTodayScheduledExercises.execute(user.id);
-      if (mounted) setState(() => _scheduledExercises = scheduled);
+      final (scheduled, catalog) = await (
+        _deps.getTodayScheduledExercises.execute(user.id),
+        _deps.getCatalog.execute(),
+      ).wait;
+      if (mounted) {
+        setState(() {
+          _scheduledExercises = scheduled;
+          _catalog = catalog;
+        });
+      }
     } catch (e) {
       debugPrint('Error al cargar ejercicios de hoy: $e');
     } finally {
@@ -71,6 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _push(AddExerciseToScheduleScreen(
       userId: user.id,
       getAllExercisesUseCase: _deps.getAllExercises,
+      getCatalogUseCase: _deps.getCatalog,
       getScheduledExerciseIdsUseCase: _deps.getScheduledExerciseIds,
       addExerciseToScheduleUseCase: _deps.addExerciseToSchedule,
       removeExerciseFromScheduleUseCase: _deps.removeExerciseFromSchedule,
@@ -91,17 +103,45 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
-  void _openAddExercise() {
-    _push(AddExerciseScreen(createExerciseUseCase: _deps.createExercise));
+  /// Abre el formulario de ejercicio (null = crear). Devuelve true si guardó.
+  Future<bool?> _openExerciseForm(Exercise? exercise) async {
+    final user = _currentUser;
+    if (user == null) return false;
+    return Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExerciseFormScreen(
+          userId: user.id,
+          exercise: exercise,
+          useCases: ExerciseFormUseCases(
+            getCatalog: _deps.getCatalog,
+            addCustomMuscleGroup: _deps.addCustomMuscleGroup,
+            addCustomEquipment: _deps.addCustomEquipment,
+            addCustomExerciseTemplate: _deps.addCustomExerciseTemplate,
+            deleteCustomCatalogItem: _deps.deleteCustomCatalogItem,
+            createExercise: _deps.createExercise,
+            updateExercise: _deps.updateExercise,
+            getExerciseScheduleDays: _deps.getExerciseScheduleDays,
+            setExerciseScheduleDays: _deps.setExerciseScheduleDays,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAddExercise() async {
+    final saved = await _openExerciseForm(null);
+    if (saved == true) _loadTodayExercises();
   }
 
   void _openExerciseList() {
     _push(ExerciseListScreen(
       getAllExercisesUseCase: _deps.getAllExercises,
-      updateExerciseUseCase: _deps.updateExercise,
+      getCatalogUseCase: _deps.getCatalog,
       deleteExerciseUseCase: _deps.deleteExercise,
       getDeletedExercisesUseCase: _deps.getDeletedExercises,
       restoreExerciseUseCase: _deps.restoreExercise,
+      openExerciseForm: _openExerciseForm,
     ));
   }
 
@@ -217,6 +257,10 @@ class _HomeScreenState extends State<HomeScreen> {
             for (final scheduled in _scheduledExercises) ...[
               _ScheduledExerciseCard(
                 scheduled: scheduled,
+                classification: _catalog.describe(
+                  muscleGroupId: scheduled.exercise.muscleGroupId,
+                  equipmentId: scheduled.exercise.equipmentId,
+                ),
                 onTap: () => _openWorkout(scheduled),
               ),
               const SizedBox(height: AppSpacing.m),
@@ -262,9 +306,14 @@ class _EmptyToday extends StatelessWidget {
 
 class _ScheduledExerciseCard extends StatelessWidget {
   final ScheduledExercise scheduled;
+  final String classification;
   final VoidCallback onTap;
 
-  const _ScheduledExerciseCard({required this.scheduled, required this.onTap});
+  const _ScheduledExerciseCard({
+    required this.scheduled,
+    required this.classification,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -297,6 +346,11 @@ class _ScheduledExerciseCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
+                    if (classification.isNotEmpty)
+                      Text(
+                        classification,
+                        style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                      ),
                     const SizedBox(height: AppSpacing.xs),
                     _InfoLine(
                       icon: Icons.trending_up,

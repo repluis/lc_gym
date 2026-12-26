@@ -1,4 +1,3 @@
-import '../../domain/entities/exercise.dart';
 import '../../domain/repositories/exercise_repository.dart';
 import '../../domain/repositories/user_exercise_repository.dart';
 
@@ -20,20 +19,14 @@ class RecalculateExerciseStatsUseCase {
 
     final summary = await _userExerciseRepository.getSummaryByExercise(exerciseId);
 
-    // copyWith no permite poner null, por eso se construye el objeto completo.
-    final updated = exercise.copyWith(updatedAt: DateTime.now());
     await _exerciseRepository.update(
-      Exercise(
-        id: updated.id,
-        name: updated.name,
+      exercise.copyWith(
+        clearStats: true,
         minRepetitions: summary.minRepetitions,
         maxRepetitions: summary.maxRepetitions,
         initialWeight: summary.firstWeight,
         maxWeight: summary.maxWeight,
-        goal: updated.goal,
-        status: updated.status,
-        createdAt: updated.createdAt,
-        updatedAt: updated.updatedAt,
+        updatedAt: DateTime.now(),
       ),
     );
   }

@@ -634,6 +634,10 @@ CREATE TABLE app_setting (            -- preferencias clave/valor
 );
 ```
 
+> **Implementado (v10):** `equipment` y `exercise_template` también tienen `sort_order`,
+> y `exercise_template.muscle_group_id` admite NULL (un nombre escrito a mano puede no tener grupo).
+> La semilla vive en `lib/infrastructure/database/seeds/catalog_seed.dart`.
+
 Los IDs de la semilla son **fijos y legibles** (`mg_pecho`, `eq_prensa_45`, `tpl_press_banca`)
 para que la semilla sea idempotente (`INSERT OR IGNORE`) y se pueda ampliar en versiones futuras.
 
@@ -712,14 +716,17 @@ Objetivo: dejar la base lista para crecer sin romper lo que existe.
 
 ### Fase 1 — Catálogo de máquinas y ejercicios
 
-- [ ] Migración **v10**: tablas, columnas y semillas (§7). `app_setting` e índices ya existen desde la v9 (Fase 0).
-- [ ] Entidades + repositorios + casos de uso: `MuscleGroup`, `Equipment`, `ExerciseTemplate`, `AppSetting`.
-- [ ] Widget reutilizable `CatalogPicker` (buscar sin tildes, filtros, "escribir otro").
-- [ ] Nuevo flujo "Crear ejercicio" en 3 pasos (§6.1) con presets de reps.
-- [ ] Editar ejercicio: permitir cambiar grupo y equipo.
-- [ ] Programación por día de la semana con selector L–D (U1).
-- [ ] Aviso "ejercicios sin clasificar" en la pestaña Ejercicios.
-- [ ] Presets de tiempo de descanso en Configuración.
+**Estado: ✅ completada el 2026-12-26** (ver [bitácora](BITACORA.md)).
+
+- [x] Migración **v10**: tablas, columnas y semillas (§7). `app_setting` e índices ya existen desde la v9 (Fase 0).
+- [x] Entidades + repositorio + casos de uso: `MuscleGroup`, `Equipment`, `ExerciseTemplate` (`CatalogRepository`, `usecases/catalog/`). `AppSetting` ya estaba desde la Fase 0.
+- [x] Widget reutilizable `CatalogPicker` (buscar sin tildes, filtros, "escribir otro", quitar personalizados).
+- [x] Nuevo flujo "Crear ejercicio" en 3 pasos (§6.1) con presets de reps — una sola pantalla con 3 secciones numeradas, compartida con "Editar".
+- [x] Editar ejercicio: permitir cambiar grupo y equipo (y días de la semana).
+- [x] Programación por día de la semana con selector L–D (U1).
+- [x] Aviso "ejercicios sin clasificar" en Mis ejercicios + buscador y filtro por grupo.
+- [x] Presets de tiempo de descanso en Configuración.
+- [x] *(extra)* No se permiten dos ejercicios con el mismo nombre (ignora mayúsculas/tildes) — resuelve U3.
 
 ### Fase 2 — Navegación y calendario
 

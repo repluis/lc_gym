@@ -12,6 +12,9 @@ abstract class ExerciseScheduleRepository {
   /// Ids de ejercicios programados para el día, en orden de programación.
   Future<List<String>> getExerciseIdsByUserAndDay(String userId, int dayOfWeek);
 
+  /// Días de la semana (1–7) en que el ejercicio está programado.
+  Future<Set<int>> getDaysByUserAndExercise(String userId, String exerciseId);
+
   /// Borrado lógico.
   Future<bool> delete(String id);
 

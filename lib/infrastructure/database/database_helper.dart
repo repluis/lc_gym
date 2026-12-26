@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'database_constants.dart';
+import 'seeds/catalog_seed.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -39,6 +40,7 @@ class DatabaseHelper {
     // Verificar y crear tablas si no existen (para casos donde onUpgrade no se ejecutó)
     await _ensureTablesExist(db);
     await _createV9Objects(db);
+    await _createV10Objects(db);
     
     // Crear registro inicial de descanso si no existe
     await _initializeRestTime(db);
@@ -472,6 +474,134 @@ class DatabaseHelper {
     if (oldVersion < 9) {
       // Tabla de preferencias e índices de series
       await _createV9Objects(db);
+    }
+    if (oldVersion < 10) {
+      // Catálogo (grupos, equipos, plantillas), asistencia y columnas nuevas
+      await _createV10Objects(db);
+    }
+  }
+
+  /// Objetos agregados en la versión 10 (PLAN.md §7). Idempotente: crea las
+  /// tablas si no existen, agrega columnas faltantes y completa la semilla.
+  Future<void> _createV10Objects(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableMuscleGroup} (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        is_custom INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableEquipment} (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        muscle_group_id TEXT,
+        is_custom INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (muscle_group_id) REFERENCES muscle_group(id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableExerciseTemplate} (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        muscle_group_id TEXT,
+        equipment_id TEXT,
+        is_custom INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (muscle_group_id) REFERENCES muscle_group(id),
+        FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableGymAttendance} (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT,
+        status INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuario(id),
+        UNIQUE(user_id, date)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_gym_attendance_user_date '
+      'ON ${DatabaseConstants.tableGymAttendance}(user_id, date)',
+    );
+
+    await _addColumnIfNeeded(db, DatabaseConstants.tableExercise, 'muscle_group_id', 'TEXT');
+    await _addColumnIfNeeded(db, DatabaseConstants.tableExercise, 'equipment_id', 'TEXT');
+    await _addColumnIfNeeded(db, DatabaseConstants.tableExercise, 'template_id', 'TEXT');
+    await _addColumnIfNeeded(db, DatabaseConstants.tableUserExercise, 'note', 'TEXT');
+
+    await _seedCatalog(db);
+  }
+
+  /// Inserta la semilla del catálogo si falta algún elemento base.
+  Future<void> _seedCatalog(Database db) async {
+    final expected = CatalogSeed.muscleGroups.length +
+        CatalogSeed.equipment.length +
+        CatalogSeed.exerciseTemplates.length;
+    final current = Sqflite.firstIntValue(await db.rawQuery('''
+      SELECT
+        (SELECT COUNT(*) FROM ${DatabaseConstants.tableMuscleGroup} WHERE is_custom = 0) +
+        (SELECT COUNT(*) FROM ${DatabaseConstants.tableEquipment} WHERE is_custom = 0) +
+        (SELECT COUNT(*) FROM ${DatabaseConstants.tableExerciseTemplate} WHERE is_custom = 0)
+    '''));
+    if (current != null && current >= expected) return;
+
+    final now = DateTime.now().toIso8601String();
+    final batch = db.batch();
+    for (final (i, (id, name)) in CatalogSeed.muscleGroups.indexed) {
+      batch.rawInsert(
+        'INSERT OR IGNORE INTO ${DatabaseConstants.tableMuscleGroup} '
+        '(id, name, is_custom, sort_order, status, created_at, updated_at) '
+        'VALUES (?, ?, 0, ?, 1, ?, ?)',
+        [id, name, i, now, now],
+      );
+    }
+    for (final (i, (id, name, type, groupId)) in CatalogSeed.equipment.indexed) {
+      batch.rawInsert(
+        'INSERT OR IGNORE INTO ${DatabaseConstants.tableEquipment} '
+        '(id, name, type, muscle_group_id, is_custom, sort_order, status, created_at, updated_at) '
+        'VALUES (?, ?, ?, ?, 0, ?, 1, ?, ?)',
+        [id, name, type, groupId, i, now, now],
+      );
+    }
+    for (final (i, (id, name, groupId, equipmentId)) in CatalogSeed.exerciseTemplates.indexed) {
+      batch.rawInsert(
+        'INSERT OR IGNORE INTO ${DatabaseConstants.tableExerciseTemplate} '
+        '(id, name, muscle_group_id, equipment_id, is_custom, sort_order, status, created_at, updated_at) '
+        'VALUES (?, ?, ?, ?, 0, ?, 1, ?, ?)',
+        [id, name, groupId, equipmentId, i, now, now],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _addColumnIfNeeded(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
     }
   }
 

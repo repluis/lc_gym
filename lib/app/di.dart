@@ -1,4 +1,13 @@
 import '../application/usecases/add_exercise_to_schedule_usecase.dart';
+import '../application/usecases/catalog/add_custom_equipment_usecase.dart';
+import '../application/usecases/catalog/add_custom_exercise_template_usecase.dart';
+import '../application/usecases/catalog/add_custom_muscle_group_usecase.dart';
+import '../application/usecases/catalog/delete_custom_catalog_item_usecase.dart';
+import '../application/usecases/catalog/get_catalog_usecase.dart';
+import '../application/usecases/get_exercise_schedule_days_usecase.dart';
+import '../application/usecases/set_exercise_schedule_days_usecase.dart';
+import '../domain/repositories/catalog_repository.dart';
+import '../infrastructure/repositories/catalog_repository_impl.dart';
 import '../application/usecases/check_users_exist_usecase.dart';
 import '../application/usecases/count_today_series_usecase.dart';
 import '../application/usecases/create_exercise_usecase.dart';
@@ -46,6 +55,14 @@ class AppDependencies {
   final RestTimeRepository _restTimeRepository = RestTimeRepositoryImpl();
   final ExerciseScheduleRepository _scheduleRepository = ExerciseScheduleRepositoryImpl();
   final AppSettingRepository _appSettingRepository = AppSettingRepositoryImpl();
+  final CatalogRepository _catalogRepository = CatalogRepositoryImpl();
+
+  // Catálogo
+  late final getCatalog = GetCatalogUseCase(_catalogRepository);
+  late final addCustomMuscleGroup = AddCustomMuscleGroupUseCase(_catalogRepository);
+  late final addCustomEquipment = AddCustomEquipmentUseCase(_catalogRepository);
+  late final addCustomExerciseTemplate = AddCustomExerciseTemplateUseCase(_catalogRepository);
+  late final deleteCustomCatalogItem = DeleteCustomCatalogItemUseCase(_catalogRepository);
 
   // Usuario
   late final checkUsersExist = CheckUsersExistUseCase(_userRepository);
@@ -80,6 +97,8 @@ class AppDependencies {
   late final addExerciseToSchedule = AddExerciseToScheduleUseCase(_scheduleRepository);
   late final removeExerciseFromSchedule =
       RemoveExerciseFromScheduleUseCase(_scheduleRepository);
+  late final getExerciseScheduleDays = GetExerciseScheduleDaysUseCase(_scheduleRepository);
+  late final setExerciseScheduleDays = SetExerciseScheduleDaysUseCase(_scheduleRepository);
 
   // Descanso
   late final getRestTimeByName = GetRestTimeByNameUseCase(_restTimeRepository);

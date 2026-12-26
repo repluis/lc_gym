@@ -1,31 +1,40 @@
 import 'package:flutter/material.dart';
+import '../../../application/usecases/catalog/get_catalog_usecase.dart';
 import '../../../application/usecases/delete_exercise_usecase.dart';
 import '../../../application/usecases/get_all_exercises_usecase.dart';
 import '../../../application/usecases/get_deleted_exercises_usecase.dart';
 import '../../../application/usecases/restore_exercise_usecase.dart';
-import '../../../application/usecases/update_exercise_usecase.dart';
 import '../../../domain/entities/exercise.dart';
+import '../../../domain/value_objects/catalog.dart';
+import '../../../domain/value_objects/text_normalizer.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_snackbar.dart';
-import 'edit_exercise_screen.dart';
 
-/// Mis ejercicios: listar, editar, eliminar y restaurar eliminados.
+/// Abre el formulario de ejercicio (null = crear). Devuelve true si guardó.
+typedef OpenExerciseForm = Future<bool?> Function(Exercise? exercise);
+
+/// Filtro especial para ejercicios sin grupo muscular.
+const String _unclassifiedFilter = '__sin_clasificar__';
+
+/// Mis ejercicios: buscar, filtrar por grupo, crear, editar, eliminar y restaurar.
 class ExerciseListScreen extends StatefulWidget {
   final GetAllExercisesUseCase getAllExercisesUseCase;
-  final UpdateExerciseUseCase updateExerciseUseCase;
+  final GetCatalogUseCase getCatalogUseCase;
   final DeleteExerciseUseCase deleteExerciseUseCase;
   final GetDeletedExercisesUseCase getDeletedExercisesUseCase;
   final RestoreExerciseUseCase restoreExerciseUseCase;
+  final OpenExerciseForm openExerciseForm;
 
   const ExerciseListScreen({
     super.key,
     required this.getAllExercisesUseCase,
-    required this.updateExerciseUseCase,
+    required this.getCatalogUseCase,
     required this.deleteExerciseUseCase,
     required this.getDeletedExercisesUseCase,
     required this.restoreExerciseUseCase,
+    required this.openExerciseForm,
   });
 
   @override
@@ -34,18 +43,30 @@ class ExerciseListScreen extends StatefulWidget {
 
 class _ExerciseListScreenState extends State<ExerciseListScreen> {
   List<Exercise> _exercises = [];
+  Catalog _catalog = Catalog.empty;
   bool _isLoading = true;
+  String _query = '';
+  String? _filter;
 
   @override
   void initState() {
     super.initState();
-    _loadExercises();
+    _load();
   }
 
-  Future<void> _loadExercises() async {
+  Future<void> _load() async {
     try {
-      final exercises = await widget.getAllExercisesUseCase.execute();
-      if (mounted) setState(() => _exercises = exercises);
+      final (exercises, catalog) = await (
+        widget.getAllExercisesUseCase.execute(),
+        widget.getCatalogUseCase.execute(),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _exercises = exercises;
+        _catalog = catalog;
+        // Si el filtro elegido ya no tiene ejercicios, se quita.
+        if (_filter != null && !_availableFilterKeys.contains(_filter)) _filter = null;
+      });
     } catch (e) {
       debugPrint('Error al cargar ejercicios: $e');
       if (mounted) AppSnackBar.error(context, 'No se pudieron cargar los ejercicios');
@@ -54,17 +75,23 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
     }
   }
 
-  Future<void> _openEdit(Exercise exercise) async {
-    final updated = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EditExerciseScreen(
-          exercise: exercise,
-          updateExerciseUseCase: widget.updateExerciseUseCase,
-        ),
-      ),
-    );
-    if (updated == true) await _loadExercises();
+  int get _unclassifiedCount => _exercises.where((e) => !e.isClassified).length;
+
+  Set<String> get _availableFilterKeys => {
+        for (final e in _exercises) e.muscleGroupId ?? _unclassifiedFilter,
+      };
+
+  List<Exercise> get _visible => _exercises.where((e) {
+        if (_filter == _unclassifiedFilter && e.isClassified) return false;
+        if (_filter != null && _filter != _unclassifiedFilter && e.muscleGroupId != _filter) {
+          return false;
+        }
+        return TextNormalizer.matches(e.name, _query);
+      }).toList();
+
+  Future<void> _openForm([Exercise? exercise]) async {
+    final saved = await widget.openExerciseForm(exercise);
+    if (saved == true) await _load();
   }
 
   Future<void> _confirmDelete(Exercise exercise) async {
@@ -98,7 +125,7 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
       if (!mounted) return;
       if (success) {
         AppSnackBar.info(context, '"${exercise.name}" eliminado');
-        await _loadExercises();
+        await _load();
       } else {
         AppSnackBar.error(context, 'No se pudo eliminar el ejercicio');
       }
@@ -118,7 +145,7 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
         restoreExerciseUseCase: widget.restoreExerciseUseCase,
       ),
     );
-    await _loadExercises();
+    await _load();
   }
 
   @override
@@ -134,6 +161,11 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openForm(),
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo'),
+      ),
       body: _buildBody(context),
     );
   }
@@ -146,7 +178,7 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
           child: Text(
-            'No hay ejercicios todavía.\nCrea uno con el botón + del inicio.',
+            'No hay ejercicios todavía.\nToca "Nuevo" para crear el primero.',
             textAlign: TextAlign.center,
             style: TextStyle(color: context.colors.textSecondary),
           ),
@@ -154,54 +186,197 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.screen),
-      itemCount: _exercises.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.m),
-      itemBuilder: (context, index) {
-        final exercise = _exercises[index];
-        return Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.only(left: AppSpacing.l, right: AppSpacing.xs),
-            title: Text(
-              exercise.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+    final visible = _visible;
+    final filterKeys = _availableFilterKeys;
+    final groupFilters = [
+      for (final g in _catalog.muscleGroups)
+        if (filterKeys.contains(g.id)) (g.id, g.name),
+      if (filterKeys.contains(_unclassifiedFilter)) (_unclassifiedFilter, 'Sin clasificar'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.s,
+            AppSpacing.screen,
+            0,
+          ),
+          child: TextField(
+            decoration: const InputDecoration(
+              hintText: 'Buscar ejercicio...',
+              prefixIcon: Icon(Icons.search),
             ),
-            subtitle: Text('${_repsText(exercise)}\n${_weightText(exercise)}'),
-            isThreeLine: true,
-            onTap: () => _openEdit(exercise),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+            onChanged: (value) => setState(() => _query = value),
+          ),
+        ),
+        if (groupFilters.length > 1) ...[
+          const SizedBox(height: AppSpacing.m),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
               children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => _openEdit(exercise),
-                  tooltip: 'Editar',
-                ),
-                IconButton(
-                  icon: Icon(Icons.delete_outline, color: context.colors.error),
-                  onPressed: () => _confirmDelete(exercise),
-                  tooltip: 'Eliminar',
-                ),
+                for (final (key, label) in groupFilters)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.s),
+                    child: FilterChip(
+                      label: Text(label),
+                      selected: _filter == key,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _filter = _filter == key ? null : key),
+                    ),
+                  ),
               ],
             ),
           ),
-        );
-      },
+        ],
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              AppSpacing.m,
+              AppSpacing.screen,
+              96, // espacio para el botón flotante
+            ),
+            children: [
+              if (_unclassifiedCount > 0 && _filter != _unclassifiedFilter) ...[
+                _UnclassifiedBanner(
+                  count: _unclassifiedCount,
+                  onTap: () => setState(() => _filter = _unclassifiedFilter),
+                ),
+                const SizedBox(height: AppSpacing.m),
+              ],
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Text(
+                    'Ningún ejercicio coincide',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.colors.textSecondary),
+                  ),
+                ),
+              for (final exercise in visible) ...[
+                _ExerciseCard(
+                  exercise: exercise,
+                  classification: _catalog.describe(
+                    muscleGroupId: exercise.muscleGroupId,
+                    equipmentId: exercise.equipmentId,
+                  ),
+                  onEdit: () => _openForm(exercise),
+                  onDelete: () => _confirmDelete(exercise),
+                ),
+                const SizedBox(height: AppSpacing.m),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
+}
 
-  String _repsText(Exercise e) => e.minRepetitions != null && e.maxRepetitions != null
-      ? 'Reps: ${e.minRepetitions}–${e.maxRepetitions}'
-      : 'Reps: sin registros';
+class _UnclassifiedBanner extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
 
-  String _weightText(Exercise e) {
-    if (e.initialWeight != null && e.maxWeight != null) {
-      return 'Peso: ${e.initialWeight} kg → ${e.maxWeight} kg';
-    }
-    if (e.maxWeight != null) return 'Peso máximo: ${e.maxWeight} kg';
-    if (e.initialWeight != null) return 'Peso inicial: ${e.initialWeight} kg';
-    return 'Peso: sin registros';
+  const _UnclassifiedBanner({required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = count == 1
+        ? 'Tienes 1 ejercicio sin grupo muscular'
+        : 'Tienes $count ejercicios sin grupo muscular';
+    return Material(
+      color: colors.warningSoft,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.m),
+          child: Row(
+            children: [
+              Icon(Icons.label_off_outlined, color: colors.warning),
+              const SizedBox(width: AppSpacing.m),
+              Expanded(
+                child: Text(
+                  '$text. Clasifícalos para ver tu progreso por grupo.',
+                  style: TextStyle(color: colors.textPrimary),
+                ),
+              ),
+              Text(
+                'Ver',
+                style: TextStyle(color: colors.warning, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExerciseCard extends StatelessWidget {
+  final Exercise exercise;
+  final String classification;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _ExerciseCard({
+    required this.exercise,
+    required this.classification,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final e = exercise;
+    final stats = [
+      if (e.maxWeight != null) 'Máx. ${e.maxWeight} kg',
+      if (e.minRepetitions != null && e.maxRepetitions != null)
+        '${e.minRepetitions}–${e.maxRepetitions} reps',
+      if (e.goal != null) 'Meta ${e.goal} kg',
+    ].join(' · ');
+
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: AppSpacing.l, right: AppSpacing.xs),
+        title: Text(e.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              classification.isEmpty ? 'Sin clasificar' : classification,
+              style: TextStyle(color: classification.isEmpty ? colors.warning : colors.textSecondary),
+            ),
+            Text(stats.isEmpty ? 'Sin registros todavía' : stats),
+          ],
+        ),
+        onTap: onEdit,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: onEdit,
+              tooltip: 'Editar',
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: colors.error),
+              onPressed: onDelete,
+              tooltip: 'Eliminar',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

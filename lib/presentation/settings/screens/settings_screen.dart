@@ -9,6 +9,8 @@ import '../../../domain/entities/user.dart';
 import '../../../domain/value_objects/app_theme_mode.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/theme_controller.dart';
+import '../../utils/catalog_labels.dart';
+import '../../utils/date_formats.dart';
 import '../../widgets/app_snackbar.dart';
 
 /// Configuración: nombre, tiempo de descanso y apariencia.
@@ -48,8 +50,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _restMinutesController.addListener(_refresh);
+    _restSecondsController.addListener(_refresh);
     _loadData();
   }
+
+  void _refresh() => setState(() {});
+
+  int get _restTotalSeconds =>
+      (int.tryParse(_restMinutesController.text) ?? 0) * 60 +
+      (int.tryParse(_restSecondsController.text) ?? 0);
 
   @override
   void dispose() {
@@ -63,8 +73,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadData() async {
     try {
       final user = await widget.getFirstUserUseCase.execute();
-      final restTime =
-          await widget.getRestTimeByNameUseCase.execute(RestTime.betweenSeriesName);
+      final restTime = await widget.getRestTimeByNameUseCase.execute(
+        RestTime.betweenSeriesName,
+      );
       if (!mounted) return;
       setState(() {
         _currentUser = user;
@@ -80,7 +91,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     } catch (e) {
       debugPrint('Error al cargar configuración: $e');
-      if (mounted) AppSnackBar.error(context, 'No se pudo cargar la configuración');
+      if (mounted) {
+        AppSnackBar.error(context, 'No se pudo cargar la configuración');
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -93,10 +106,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final user = _currentUser;
       if (user != null) {
-        await widget.updateUserUseCase.execute(user.copyWith(
-          firstName: _firstNameController.text.trim(),
-          lastName: _lastNameController.text.trim(),
-        ));
+        await widget.updateUserUseCase.execute(
+          user.copyWith(
+            firstName: _firstNameController.text.trim(),
+            lastName: _lastNameController.text.trim(),
+          ),
+        );
       }
 
       final restTime = _restTime;
@@ -122,7 +137,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Navigator.of(context).pop();
     } catch (e) {
       debugPrint('Error al guardar configuración: $e');
-      if (mounted) AppSnackBar.error(context, 'No se pudo guardar la configuración');
+      if (mounted) {
+        AppSnackBar.error(context, 'No se pudo guardar la configuración');
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -152,7 +169,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               prefixIcon: Icon(Icons.person_outline),
                             ),
                             textCapitalization: TextCapitalization.words,
-                            validator: (value) => value == null || value.trim().isEmpty
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
                                 ? 'El nombre es requerido'
                                 : null,
                           ),
@@ -173,23 +191,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.l),
-                      child: Row(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: _NumberField(
-                              controller: _restMinutesController,
-                              label: 'Minutos',
-                              max: 59,
-                            ),
+                          Wrap(
+                            spacing: AppSpacing.s,
+                            runSpacing: AppSpacing.s,
+                            children: [
+                              for (final seconds in restPresetsSeconds)
+                                ChoiceChip(
+                                  label: Text(
+                                    DateFormats.countdown(
+                                      seconds,
+                                    ).replaceFirst(RegExp('^0'), ''),
+                                  ),
+                                  selected: _restTotalSeconds == seconds,
+                                  onSelected: (_) => setState(() {
+                                    _restMinutesController.text =
+                                        '${seconds ~/ 60}';
+                                    _restSecondsController.text =
+                                        '${seconds % 60}';
+                                  }),
+                                ),
+                            ],
                           ),
-                          const SizedBox(width: AppSpacing.m),
-                          Expanded(
-                            child: _NumberField(
-                              controller: _restSecondsController,
-                              label: 'Segundos',
-                              max: 59,
-                            ),
+                          const SizedBox(height: AppSpacing.l),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _NumberField(
+                                  controller: _restMinutesController,
+                                  label: 'Minutos',
+                                  max: 59,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.m),
+                              Expanded(
+                                child: _NumberField(
+                                  controller: _restSecondsController,
+                                  label: 'Segundos',
+                                  max: 59,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -250,10 +295,9 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.l, bottom: AppSpacing.s),
       child: Text(
         text,
-        style: Theme.of(context)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.bold),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -264,7 +308,11 @@ class _NumberField extends StatelessWidget {
   final String label;
   final int max;
 
-  const _NumberField({required this.controller, required this.label, required this.max});
+  const _NumberField({
+    required this.controller,
+    required this.label,
+    required this.max,
+  });
 
   @override
   Widget build(BuildContext context) {

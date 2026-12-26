@@ -105,6 +105,18 @@ class ExerciseScheduleRepositoryImpl implements ExerciseScheduleRepository {
   }
 
   @override
+  Future<Set<int>> getDaysByUserAndExercise(String userId, String exerciseId) async {
+    final db = await _dbHelper.database;
+    final maps = await db.query(
+      _Db.tableExerciseSchedule,
+      columns: [_Db.columnDayOfWeek],
+      where: '${_Db.columnUserId} = ? AND ${_Db.columnExerciseId} = ? AND $_active',
+      whereArgs: [userId, exerciseId],
+    );
+    return maps.map((m) => m[_Db.columnDayOfWeek] as int).toSet();
+  }
+
+  @override
   Future<bool> delete(String id) async {
     final db = await _dbHelper.database;
     final count = await db.update(

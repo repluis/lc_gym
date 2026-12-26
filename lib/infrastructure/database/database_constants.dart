@@ -4,7 +4,7 @@ import '../../domain/entities/rest_time.dart';
 /// Todos los repositorios deben usar estas constantes (ver ARQUITECTURA.md §4).
 class DatabaseConstants {
   static const String databaseName = 'gym_rep_db.db';
-  static const int databaseVersion = 9;
+  static const int databaseVersion = 10;
 
   // Nombres de tablas
   static const String tableUser = 'usuario';
@@ -14,6 +14,10 @@ class DatabaseConstants {
   static const String tableExerciseSchedule = 'exercise_schedule';
   static const String tableThemeConfig = 'theme_config'; // en desuso desde v9
   static const String tableAppSetting = 'app_setting';
+  static const String tableMuscleGroup = 'muscle_group';
+  static const String tableEquipment = 'equipment';
+  static const String tableExerciseTemplate = 'exercise_template';
+  static const String tableGymAttendance = 'gym_attendance';
 
   // Columnas comunes (presentes en todas las tablas)
   static const String columnId = 'id';
@@ -43,6 +47,17 @@ class DatabaseConstants {
   static const String columnInitialWeight = 'initial_weight';
   static const String columnMaxWeight = 'max_weight';
   static const String columnGoal = 'goal';
+  static const String columnMuscleGroupId = 'muscle_group_id'; // v10
+  static const String columnEquipmentId = 'equipment_id'; // v10
+  static const String columnTemplateId = 'template_id'; // v10
+
+  // Columnas de catálogo (muscle_group, equipment, exercise_template)
+  static const String columnIsCustom = 'is_custom';
+  static const String columnSortOrder = 'sort_order';
+  static const String columnType = 'type';
+
+  // Columnas de gym_attendance / user_exercise
+  static const String columnNote = 'note';
 
   // Columnas de tabla user_exercise
   static const String columnUserId = 'user_id';
